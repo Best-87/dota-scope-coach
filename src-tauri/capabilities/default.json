@@ -1,12 +1,13 @@
 {
-  "description": "Permisos m\u00ednimos Fase 0",
+  "description": "Permisos mínimos Fase 0",
   "identifier": "default",
   "permissions": [
     "core:default",
     "core:window:allow-show",
     "core:window:allow-hide",
     "core:window:allow-set-ignore-cursor-events",
-    "core:event:allow-listen"
+    "core:event:allow-listen",
+    "core:window:allow-is-visible"
   ],
   "windows": [
     "main",

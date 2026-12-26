@@ -22,7 +22,7 @@
         "title": "DotaScope Coach Overlay",
         "transparent": true,
         "url": "index.html#overlay",
-        "visible": false,
+        "visible": true,
         "width": 300
       }
     ]

@@ -37,7 +37,9 @@ para la prueba guiada en partida custom en Windows.
   la suscripción es no-op y el simulador queda intacto. Receptor Node
   (`scripts/gsi-receiver.mjs`) para probar sin Dota, con token.
 - **Esqueleto Tauri 2** (`src-tauri/`): ventana principal + overlay
-  transparente always-on-top click-through, listener GSI en Rust que emite
+  transparente always-on-top click-through, visible desde el arranque
+  arriba a la derecha (margen 16px, con escala DPI) y con botón
+  Mostrar/Ocultar overlay en la ventana principal, listener GSI en Rust que emite
   el payload al frontend. Workflow de GitHub Actions (`windows.yml`) que compila el
   instalador MSI/NSIS en `windows-latest` en cada push a `main` y sube el
   artefacto `dotascope-coach-windows`. Los iconos del bundle se generan en
@@ -77,7 +79,8 @@ curl -X POST http://127.0.0.1:3001/ -H 'content-type: application/json' \
    **ventana sin bordes**.
 4. Abrir DotaScope Coach, entrar a una partida **custom** (no ranked
    todavía): al primer dato GSI el estado pasa a «GSI conectado» con tu
-   héroe y reloj, y el overlay sigue la partida. Validar overlay
+   héroe y reloj, y el overlay (arriba a la derecha, botón Mostrar/Ocultar en la
+   ventana principal) sigue la partida. Validar overlay
    click-through, FPS, voz y campos reales (en especial cargas de wards
    combinadas) antes de usarlo en partidas reales.
 

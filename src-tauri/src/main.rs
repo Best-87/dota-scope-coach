@@ -6,7 +6,7 @@
 
 use std::io::Read;
 use std::thread;
-use tauri::{Emitter, Manager};
+use tauri::{Emitter, Manager, PhysicalPosition};
 
 const GSI_PORT: u16 = 3001;
 
@@ -43,9 +43,27 @@ fn spawn_gsi_listener(app: tauri::AppHandle, expected_token: String) {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            // Overlay click-through: los clics pasan a Dota.
+            // Overlay visible desde el arranque, arriba a la derecha,
+            // siempre encima y click-through: los clics pasan a Dota.
             if let Some(overlay) = app.get_webview_window("overlay") {
                 let _ = overlay.set_ignore_cursor_events(true);
+                let _ = overlay.set_always_on_top(true);
+                // Posición: esquina superior derecha del monitor, con
+                // margen de 16px lógicos (escalado por DPI).
+                let monitor = overlay
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .or_else(|| overlay.primary_monitor().ok().flatten());
+                if let (Some(monitor), Ok(size)) = (monitor, overlay.outer_size()) {
+                    let margin = (16.0 * monitor.scale_factor()).round() as i32;
+                    let x = monitor.position().x + monitor.size().width as i32
+                        - size.width as i32
+                        - margin;
+                    let y = monitor.position().y + margin;
+                    let _ = overlay.set_position(PhysicalPosition::new(x, y));
+                }
+                let _ = overlay.show();
             }
             // TODO Fase 1: token generado por instalación y guardado en config local.
             let token = std::env::var("GSI_TOKEN").unwrap_or_else(|_| "TOKEN_DE_PRUEBA".into());

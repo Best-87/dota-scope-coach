@@ -8,6 +8,7 @@ import {
   GSI_TEST_TOKEN, deriveLiveUpdate, isNewMatchClock,
   prettyHero, prettyPhase, subscribeGsi,
 } from './gsi/live';
+import { overlayIsVisible, setOverlayVisible } from './overlay';
 
 const JUMPS = [0, 120, 240, 315, 360, 420, 900];
 const SCENARIOS = [
@@ -29,6 +30,7 @@ export default function App() {
   const [wardExpiresAt, setWardExpiresAt] = useState<number | null>(null);
   const [gsi, setGsi] = useState<NormalizedState | null>(null);
   const [gsiConnected, setGsiConnected] = useState(false);
+  const [overlayVisible, setOverlayVisibleState] = useState(true);
   const fired = useRef<Set<string>>(new Set());
   const prevClock = useRef(clock);
   const clockRef = useRef(clock);
@@ -70,6 +72,23 @@ export default function App() {
       if (staleTimer.current) clearTimeout(staleTimer.current);
     };
   }, []);
+
+  // Overlay: fondo transparente en su ventana y estado real del botón.
+  useEffect(() => {
+    if (overlayOnly) document.body.classList.add('overlay-body');
+    if (!overlayOnly) {
+      overlayIsVisible().then((v) => {
+        if (v != null) setOverlayVisibleState(v);
+      });
+    }
+  }, [overlayOnly]);
+
+  const toggleOverlay = async () => {
+    const next = !overlayVisible;
+    const result = await setOverlayVisible(next);
+    // En preview sin Tauri no hay ventana: el botón no cambia nada real.
+    if (result != null) setOverlayVisibleState(result);
+  };
 
   useEffect(() => {
     if (!playing || mode !== 'simulador') return;
@@ -178,6 +197,14 @@ export default function App() {
           <div className="seg">
             <button className={voiceOn ? 'active' : ''} onClick={() => { setVoiceOn(true); speakSpanish('Voz del coach activada.', true, 5); }}>🔊 Sí</button>
             <button className={!voiceOn ? 'active' : ''} onClick={() => setVoiceOn(false)}>🔇 No</button>
+          </div>
+        </div>
+        <div className="group">
+          <label>Overlay</label>
+          <div className="seg">
+            <button className={overlayVisible ? 'active' : ''} onClick={toggleOverlay}>
+              {overlayVisible ? '🙈 Ocultar overlay' : '👁️ Mostrar overlay'}
+            </button>
           </div>
         </div>
       </section>
