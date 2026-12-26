@@ -32,8 +32,8 @@ export interface MinimapSettings {
 }
 
 export const DEFAULT_MINIMAP_SETTINGS: MinimapSettings = {
-  size: 280,
-  height: 280,
+  size: 260,
+  height: 260,
   opacity: 0.95,
   visible: true,
   freePos: null,
@@ -351,12 +351,12 @@ export function minimapResetAnchorsPatch(): Partial<MinimapSettings> {
 }
 
 /**
- * Preset Full HD 1920x1080: en la foto del usuario el minimapa real
- * ocupa ~280px de ancho (no 340: el marco anterior era más ancho que
- * el minimapa y este se extendía por debajo). Cuadrado 280x280 con
- * margen de 8px abajo-izquierda y anclas restablecidas.
+ * Preset Full HD 1920x1080: en la última foto del usuario el marco de
+ * 280px quedaba algo más grande que el minimapa real por la derecha y
+ * por abajo; el minimapa mide ~92% de 280, así que el preset baja a
+ * 260x260 con margen de 8px abajo-izquierda y anclas restablecidas.
  */
-export const MINIMAP_1080P_SIZE = 280;
+export const MINIMAP_1080P_SIZE = 260;
 
 export function minimap1080pPatch(): Partial<MinimapSettings> {
   return {

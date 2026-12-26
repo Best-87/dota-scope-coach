@@ -55,22 +55,22 @@ para la prueba guiada en partida custom en Windows.
   minimapa de Dota (abajo-izquierda por defecto) que muestra **solo
   marcadores**: destino actual de la voz (power/water/bounty rune, Wisdom,
   Tormentor, Roshan, lotus, stack o ward recomendado) con anillo pulsante,
-  solo una cuenta atrás pequeña, ⭐ ward recomendado, ○ alternativa segura y guía
-  punteada desde tu zona de línea. Click-through en modo normal.
+  solo una cuenta atrás pequeña, ⭐ ward recomendado y ○ alternativa segura
+  (sin líneas ni iconos extra). Click-through en modo normal.
   **Calibración estilo Aura (desbloquear → ajustar → bloquear)** con botón **🔓 Desbloquear minimapa** o
   **Ctrl+Shift+M**: el cuadrado queda **totalmente transparente** —se ve
-  el minimapa de Dota en tiempo real— con solo referencias fantasma
-  tenues (líneas, río, puntos de torre **sin números**, pits de Roshan)
+  el minimapa de Dota en tiempo real— con solo el marco punteado, las asas, los anillos de ancla y puntos de
+  torre tenues en coordenadas reales (sin líneas ni iconos)
   y **asas en esquinas y bordes estilo Aura**: estira el rectángulo
   transparente hasta que coincida exacto con los bordes de tu minimapa
   (puede quedar no cuadrado; se guarda el rectángulo). Botón **1080p**
   en la barra y en la tarjeta principal: preset Full HD 1920×1080 con
-  rectángulo de 340×340 abajo-izquierda. Como ajuste fino quedan dos
+  rectángulo de 260×260 abajo-izquierda. Como ajuste fino quedan dos
   anillos arrastrables sin letras, verde y rojo: **arrástralos sobre
   los Ancients** reales (o tócalos y usa las flechas); la transformación de similitud
   (traslación + escala uniforme + rotación) que lleva los Ancients
   canónicos a las anclas se aplica a **todos** los marcadores (destino,
-  ward recomendado, alternativa, guía) y a los fantasmas, así alinear
+  ward recomendado, alternativa) y a los puntos de torre, así alinear
   los dos Ancients alinea todo el mapa. Las anclas se guardan como
   fracciones del cuadrado. Arrastrar un ancla mueve solo el ancla;
   arrastrar el fondo mueve la ventana; **rueda del ratón** o **+/−**
@@ -83,10 +83,10 @@ para la prueba guiada en partida custom en Windows.
   barra y **el cuadrado no se desplaza** ni al entrar ni al salir de
   calibrar. Al bloquear, el ratón pasa al juego. Todo persistido,
   restaurado al arrancar y conservado al reinstalar encima.
-- **Mapa principal mejorado**: terreno/junglas/high ground/río con flujo,
-  árboles, torres por facción, etiquetas de línea, iconos de objetivos,
-  leyenda, filtros por categoría y lado, destino de la voz resaltado con
-  la misma guía que el minimapa superpuesto.
+- **Mapa principal limpio**: mitades Radiant verde / Dire oscura separadas
+  por una banda fina de río, líneas suavizadas que pasan por las torres
+  reales, puntos de torre e iconos de objetivos pequeños, leyenda, filtros
+  por categoría y lado, destino de la voz resaltado con guía punteada.
 - **GSI en vivo**: normalizador tolerante (`src/gsi/normalize.ts`) +
   cableado (`src/gsi/live.ts`): la app Tauri escucha en `127.0.0.1:3001`,
   emite `gsi-payload` a la ventana principal y al overlay, y al primer

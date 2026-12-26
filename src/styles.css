@@ -29,8 +29,9 @@ h2 { color: #d4af37; margin-top: 0; font-size: 19px; } h3 { color: #f3e5bb; }
 .mono { font-variant-numeric: tabular-nums; color: #cbbd97; }
 .vision-flex { display: flex; gap: 16px; flex-wrap: wrap; }
 .minimap { width: 240px; height: 240px; flex: none; }
-.map-bg { fill: #14200f; stroke: #6b5518; } .river { fill: #173a4d; opacity: .5; }
-.lane { stroke: #8a7a4d; stroke-width: 1.6; } .lane.mid { stroke-dasharray: 3 2; }
+.map-frame { fill: none; stroke: #6b5518; stroke-width: .8; }
+.river-band { stroke: #1d4a63; stroke-width: 6.5; opacity: .55; stroke-linecap: round; }
+.lane { stroke: rgba(216,196,150,.34); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .base.radiant { fill: #57d977; } .base.dire { fill: #e05252; }
 .ward-main { fill: #ffd75e; stroke: #171208; } .ward-ring { fill: none; stroke: #ffd75e; stroke-width: .8; opacity: .8; }
 .ward-alt { fill: none; stroke: #e8dcc3; stroke-width: 1; stroke-dasharray: 2 1.5; }
@@ -56,8 +57,6 @@ footer { text-align: center; color: #77694d; padding: 20px 0 6px; font-size: 13p
 code { color: #ffd75e; }
 .minimap { width: 320px; height: 320px; }
 @media (max-width: 560px) { .minimap { width: 260px; height: 260px; } }
-.jungle.radiant-j { fill: #16280f; opacity: .8; }
-.jungle.dire-j { fill: #2a1410; opacity: .8; }
 .tower { fill: #cbbd97; stroke: #171208; stroke-width: .3; }
 .roshan { fill: none; stroke: #e05252; stroke-width: .7; stroke-dasharray: 1.6 1.2; }
 .map-label { fill: #a8977a; font-size: 2.8px; font-family: inherit; }
@@ -113,10 +112,6 @@ code { color: #ffd75e; }
 .map-filters label { color: #a8977a; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; display: grid; gap: 4px; }
 .map-filters select { background: #211806; color: #e8dcc3; border: 1px solid #6b5518; border-radius: 8px; padding: 6px 8px; font-family: inherit; }
 .map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #a8977a; font-size: 12px; margin-bottom: 10px; }
-.highground.radiant-hg { fill: #1d3312; opacity: .75; }
-.highground.dire-hg { fill: #381a12; opacity: .75; }
-.river-flow { stroke: #2e6b8a; stroke-width: 1.1; stroke-dasharray: 3 2.4; opacity: .8; }
-.tree { fill: #1e3d14; opacity: .85; }
 .map-lane-label { fill: #8a7a4d; font-size: 2.6px; letter-spacing: .6px; font-family: inherit; }
 .tower-radiant { fill: #9fd8a8; } .tower-dire { fill: #e8a09a; }
 .route-guide { stroke: #ffd75e; stroke-width: 1; stroke-dasharray: 2.4 1.8; opacity: .85; }
@@ -145,13 +140,10 @@ body.overlay-body { overflow: hidden; }
 /* Calibración: cuadrado TOTALMENTE transparente. Solo fantasmas tenues
    para alinear con el minimapa real de Dota que se ve debajo. */
 .mm-square.calibrating { background: transparent; }
-.ghost-lane { stroke: rgba(255,225,150,.38); stroke-width: .8; stroke-dasharray: 2.6 2; }
 .ghost-frame { fill: none; stroke: rgba(255,215,94,.4); stroke-width: .7; stroke-dasharray: 3 2.2; }
-.ghost-corner { stroke: rgba(255,215,94,.95); stroke-width: 1.6; }
-.ghost-tower { stroke: rgba(0,0,0,.65); stroke-width: .35; }
-.ghost-tower.radiant { fill: rgba(87,217,119,.55); }
-.ghost-tower.dire { fill: rgba(224,82,82,.55); }
-.ghost-roshan { fill: none; stroke: rgba(255,150,90,.75); stroke-width: .8; stroke-dasharray: 1.8 1.4; }
+.ghost-tower { stroke: rgba(0,0,0,.5); stroke-width: .3; }
+.ghost-tower.radiant { fill: rgba(87,217,119,.5); }
+.ghost-tower.dire { fill: rgba(224,82,82,.5); }
 .mm-label {
   position: absolute; transform: translate(-50%, -135%);
   background: rgba(10,8,6,.9); border: 1px solid #d4af37; color: #f3e5bb;
@@ -192,7 +184,7 @@ body.overlay-body { overflow: hidden; }
 }
 .mm-anchor:active { cursor: grabbing; }
 .mm-anchor-ring {
-  width: 28px; height: 28px; border-radius: 50%; pointer-events: none;
+  width: 24px; height: 24px; border-radius: 50%; pointer-events: none;
   background: rgba(10,8,6,.25);
 }
 .mm-anchor.radiant .mm-anchor-ring {
@@ -210,9 +202,9 @@ body.overlay-body { overflow: hidden; }
 
 /* Asas del rectángulo de calibración (estilo Aura): esquinas y bordes */
 .mm-handle {
-  position: absolute; z-index: 9; width: 22px; height: 22px; padding: 0;
+  position: absolute; z-index: 9; width: 15px; height: 15px; padding: 0;
   transform: translate(-50%, -50%); border-radius: 50%;
-  background: rgba(255,215,94,.9); border: 2px solid #171208;
+  background: rgba(255,215,94,.85); border: 1.5px solid #171208;
   cursor: grab; touch-action: none; box-shadow: 0 1px 6px rgba(0,0,0,.6);
 }
 .mm-handle:active { cursor: grabbing; }

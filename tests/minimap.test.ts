@@ -74,7 +74,7 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(s.size).toBe(560);
     expect(s.opacity).toBe(0.35);
     expect(clampMinimapSettings({ size: 10 }).size).toBe(160);
-    expect(parseMinimapSettings('{oops').size).toBe(280); // defecto 1080p
+    expect(parseMinimapSettings('{oops').size).toBe(260); // defecto 1080p
     expect(parseMinimapSettings(null).visible).toBe(true);
   });
 
@@ -161,9 +161,9 @@ describe('ajustes del minimapa superpuesto', () => {
   });
 
   it('posición por defecto abajo-izquierda y libre con agarre siempre visible', () => {
-    const s = clampMinimapSettings({ size: 280 });
-    expect(minimapDefaultPosition(monitor, s)).toEqual({ x: 8, y: 1080 - 280 - 8 });
-    expect(minimapPosition(monitor, s)).toEqual({ x: 8, y: 792 });
+    const s = clampMinimapSettings({ size: 260 });
+    expect(minimapDefaultPosition(monitor, s)).toEqual({ x: 8, y: 1080 - 260 - 8 });
+    expect(minimapPosition(monitor, s)).toEqual({ x: 8, y: 812 });
     const free = clampMinimapSettings({ size: 280, freePos: { x: 5000, y: -40 } });
     // Puede salir en parte por el borde, pero el agarre central queda dentro.
     expect(minimapPosition(monitor, free)).toEqual({ x: 1920 - 28 - 140, y: -40 });
@@ -171,20 +171,21 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(minimapPosition(monitor, kept)).toEqual({ x: 12, y: 700 });
   });
 
-  it('preset 1080p: 280px abajo-izquierda con margen, anillos restablecidos', () => {
+  it('preset 1080p: 260px abajo-izquierda con margen, anillos restablecidos', () => {
     const patch = minimap1080pPatch();
-    expect(MINIMAP_1080P_SIZE).toBe(280);
-    expect(patch.size).toBe(280);
-    expect(patch.freePos).toEqual({ x: 8, y: 1080 - 280 - 8 });
+    expect(MINIMAP_1080P_SIZE).toBe(260);
+    expect(patch.size).toBe(260);
+    expect(patch.height).toBe(260);
+    expect(patch.freePos).toEqual({ x: 8, y: 1080 - 260 - 8 });
     expect(patch.visible).toBe(true);
     expect(patch.anchors).toEqual(DEFAULT_ANCHORS);
     const applied = clampMinimapSettings({ size: 220, freePos: { x: 50, y: 50 }, ...patch });
-    expect(minimapPosition(monitor, applied)).toEqual({ x: 8, y: 792 });
+    expect(minimapPosition(monitor, applied)).toEqual({ x: 8, y: 812 });
     // La barra de calibración cabe arriba sin mover el cuadrado.
-    const edit = minimapLayout(monitor, { x: 8, y: 792 }, applied, true);
+    const edit = minimapLayout(monitor, { x: 8, y: 812 }, applied, true);
     expect(edit.placement).toBe('above');
-    expect(minimapWindowPosition({ x: 8, y: 792 }, edit))
-      .toEqual({ x: 8, y: 792 - MINIMAP_TOOLBAR_HEIGHT });
+    expect(minimapWindowPosition({ x: 8, y: 812 }, edit))
+      .toEqual({ x: 8, y: 812 - MINIMAP_TOOLBAR_HEIGHT });
   });
 
   it('geometría consistente: Radiant abajo-izquierda, Dire arriba-derecha, sin flip Y', () => {
