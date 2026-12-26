@@ -25,8 +25,8 @@ import {
 import {
   MINIMAP_HOTKEY_LABEL, applyMinimapWindow, currentMinimapSquarePosition,
   emitMinimapEdit, listenMinimapEvents, minimapIsVisible,
-  nudgeMinimapWindow, onMinimapMoved, registerMinimapHotkey,
-  resolveMinimapLayout, setMinimapVisible, startMinimapDrag,
+  nudgeMinimapWindow, onMinimapFocusChanged, onMinimapMoved, registerMinimapHotkey,
+  resolveMinimapLayout, setMinimapLocked, setMinimapVisible, startMinimapDrag,
 } from './minimap';
 import {
   MINIMAP_EDIT_KEY, MINIMAP_SETTINGS_KEY, MINIMAP_SIZE_STEP,
@@ -390,7 +390,6 @@ function MinimapMarkers(props: {
     </div>
   );
 }
-
 /**
  * Barra compacta de calibración, FUERA del cuadrado: tamaño −/+,
  * opacidad −/+, visible, volver abajo-izquierda y Listo. Sin px, sin
@@ -662,6 +661,11 @@ export default function App() {
     saveMinimapEdit(edit);
     setMmEdit(edit);
     setMmInteractAt(Date.now());
+    // Click-through inmediato en TODAS las vías de bloqueo (botón de la
+    // barra o de la principal, Enter/Esc, atajo, auto-apagado): no
+    // esperar al efecto de la ventana minimapa, que podía cancelarse
+    // al guardar la posición y dejar el mapa robando clics.
+    void setMinimapLocked(!edit);
     void emitMinimapEdit(edit);
     if (edit && windowKind === 'main') {
       updateMmSettings({ visible: true });
@@ -672,7 +676,10 @@ export default function App() {
   const toggleMinimap = () => {
     const next = !mmSettings.visible;
     updateMmSettings({ visible: next });
-    void setMinimapVisible(next, mmEditRef.current);
+    // Mostrar/ocultar reaplica el estado de bloqueo: si está bloqueado,
+    // al volver a mostrarse los clics siguen pasando a Dota.
+    void setMinimapVisible(next, mmEditRef.current)
+      .then(() => setMinimapLocked(!mmEditRef.current));
   };
 
   // Rueda del ratón sobre el cuadrado en calibración: tamaño con ancla
@@ -798,28 +805,31 @@ export default function App() {
     // movimiento del arrastre la reposicionaba con un freePos viejo.
     const windowKey = [mmSettings.size, mmSettings.height, mmSettings.visible,
       mmSettings.freePos?.x ?? '', mmSettings.freePos?.y ?? '', mmEdit].join('|');
-    if (windowKey === mmWindowKeyRef.current) return;
+    // Una transición bloquear/desbloquear NUNCA se salta, aunque la
+    // clave se repita: es la que reaplica el click-through.
+    if (windowKey === mmWindowKeyRef.current && mmEdit === prevMmEditRef.current) return;
     mmWindowKeyRef.current = windowKey;
     const exitedEdit = !mmEdit && prevMmEditRef.current;
     const editLayout = mmLayoutRef.current;
     prevMmEditRef.current = mmEdit;
     let cancelled = false;
     const id = setTimeout(async () => {
-      let settings = mmSettings;
-      if (exitedEdit && settings.freePos) {
-        // Guardar dónde quedó el cuadrado alineado (descontando la barra).
-        const pos = await currentMinimapSquarePosition(editLayout);
-        if (pos && !cancelled) {
-          settings = saveMinimapSettings({ ...settings, freePos: pos });
-          setMmSettings(settings);
-        }
-      }
+      const settings = mmSettings;
+      // Primero aplicar (click-through al bloquear), DESPUÉS guardar la
+      // posición: guardar antes disparaba otro render que cancelaba
+      // esta aplicación y el bloqueo nunca llegaba a la ventana.
       const layout = await resolveMinimapLayout(settings, mmEdit);
-      if (cancelled) return;
       const applied = await applyMinimapWindow(settings, mmEdit, { layout });
       if (!cancelled) {
         setMmLayout(applied ?? layout);
         setMmAppliedEdit(mmEdit);
+      }
+      if (exitedEdit && settings.freePos) {
+        // Guardar dónde quedó el cuadrado alineado (descontando la barra).
+        const pos = await currentMinimapSquarePosition(editLayout);
+        if (pos && (pos.x !== settings.freePos.x || pos.y !== settings.freePos.y)) {
+          setMmSettings(saveMinimapSettings({ ...settings, freePos: pos }));
+        }
       }
     }, 40);
     return () => { cancelled = true; clearTimeout(id); };
@@ -845,6 +855,38 @@ export default function App() {
       cancelled = true;
       unlisten?.();
       if (timer) clearTimeout(timer);
+    };
+  }, [minimapOnly]);
+
+  // Al arrancar, el minimapa siempre nace bloqueado (click-through),
+  // aunque la sesión anterior se cerrara calibrando.
+  const mmStartupLockRef = useRef(false);
+  useEffect(() => {
+    if (!minimapOnly || mmStartupLockRef.current) return;
+    mmStartupLockRef.current = true;
+    setMmEditAll(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minimapOnly]);
+
+  // Focus/blur de la ventana minimapa: reaplicar el bloqueo. En
+  // Windows un cambio de foco puede resetear el click-through y dejar
+  // el minimapa en primer plano sin dejar pasar los clics a Dota.
+  useEffect(() => {
+    if (!minimapOnly) return;
+    const reapply = () => { void setMinimapLocked(!mmEditRef.current); };
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    onMinimapFocusChanged(reapply).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    window.addEventListener('focus', reapply);
+    window.addEventListener('blur', reapply);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      window.removeEventListener('focus', reapply);
+      window.removeEventListener('blur', reapply);
     };
   }, [minimapOnly]);
 
@@ -1388,7 +1430,7 @@ export default function App() {
           <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.height }}
             onWheel={mmEdit ? minimapWheelResize : undefined}>
             <MinimapMarkers vision={vision} destination={destination} origin={origin}
-              opacity={mmSettings.opacity} anchors={mmSettings.anchors}
+                opacity={mmSettings.opacity} anchors={mmSettings.anchors}
               onAnchors={(anchors) => updateMmSettings({ anchors })}
               editMode={mmEdit} mock
               getRectStart={async () => ({

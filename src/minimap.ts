@@ -56,6 +56,9 @@ export async function setMinimapVisible(
     if (visible) {
       await win.setIgnoreCursorEvents(!editMode);
       await win.show();
+      // Mostrar la ventana puede resetear el estado del cursor en
+      // Windows: reaplicar click-through tras el show, siempre.
+      await win.setIgnoreCursorEvents(!editMode);
     } else {
       await win.hide();
     }
@@ -63,6 +66,23 @@ export async function setMinimapVisible(
   } catch {
     return null;
   }
+}
+
+/**
+ * Bloqueo/desbloqueo inmediato del ratón, sin esperar al efecto que
+ * reaplica tamaño/posición: al bloquear (botón, Enter/Esc, atajo,
+ * auto-apagado, arranque) el click-through se reaplica YA, desde
+ * cualquier ventana. Antes dependía solo del efecto de la ventana
+ * minimapa, y guardar la posición al salir podía cancelarlo y dejar
+ * la ventana robando clics sobre el minimapa de Dota.
+ */
+export async function setMinimapLocked(locked: boolean): Promise<void> {
+  const win = await minimapWindow();
+  if (!win) return;
+  try {
+    await win.setIgnoreCursorEvents(locked);
+    if (locked) await win.setAlwaysOnTop(true);
+  } catch { /* sin Tauri */ }
 }
 
 let programmaticMoveAt = 0;
@@ -135,6 +155,8 @@ export async function applyMinimapWindow(
   const win = await minimapWindow();
   if (!win) return null;
   try {
+    // Click-through primero: bloquear nunca espera a tamaño/posición.
+    await win.setIgnoreCursorEvents(!editMode);
     const { LogicalSize, LogicalPosition } = await import('@tauri-apps/api/dpi');
     const rect = await monitorRect();
     const squarePos = rect
@@ -164,6 +186,8 @@ export async function applyMinimapWindow(
     await win.setAlwaysOnTop(true);
     if (settings.visible || editMode) await win.show();
     else await win.hide();
+    // Reaplicar tras show/hide: bloqueado = clics al juego, sin excepciones.
+    await win.setIgnoreCursorEvents(!editMode);
     return layout;
   } catch {
     return null;
@@ -282,6 +306,24 @@ export async function registerMinimapHotkey(onToggle: () => void): Promise<() =>
       if (event.state === 'Pressed') onToggle();
     });
     return () => { void unregister(MINIMAP_HOTKEY).catch(() => {}); };
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * Reaplica el bloqueo cuando la ventana minimapa gana/pierde foco:
+ * en Windows, cambios de foco/show pueden resetear el click-through
+ * y dejar la ventana en primer plano robando clics al minimapa de
+ * Dota. Event-driven, sin polling.
+ */
+export async function onMinimapFocusChanged(
+  handler: (focused: boolean) => void,
+): Promise<() => void> {
+  const win = await currentWindow();
+  if (!win) return () => {};
+  try {
+    return await win.onFocusChanged(({ payload }) => handler(payload));
   } catch {
     return () => {};
   }

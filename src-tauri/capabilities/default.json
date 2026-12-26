@@ -1,5 +1,5 @@
 {
-  "description": "Permisos m\u00ednimos Fase 0 + overlay y minimapa superpuesto",
+  "description": "Permisos mínimos Fase 0 + overlay y minimapa superpuesto",
   "identifier": "default",
   "permissions": [
     "core:default",
@@ -18,7 +18,8 @@
     "core:event:allow-emit",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
-    "global-shortcut:allow-is-registered"
+    "global-shortcut:allow-is-registered",
+    "core:window:allow-on-focus-changed"
   ],
   "windows": [
     "main",

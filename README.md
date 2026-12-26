@@ -81,7 +81,10 @@ para la prueba guiada en partida custom en Windows.
   tamaño −/+, opacidad −/+, mostrar/ocultar, volver abajo-izquierda,
   **⌖ restablecer anillos**, **1080p** y **🔒 Bloquear**; la ventana crece solo para la
   barra y **el cuadrado no se desplaza** ni al entrar ni al salir de
-  calibrar. Al bloquear, el ratón pasa al juego. Todo persistido,
+  calibrar. Al bloquear (botón, Enter/Esc, atajo o auto-apagado) el
+  click-through se reaplica de inmediato y también al arrancar, al
+  mostrar/ocultar y en cambios de foco: bloqueado, los clics llegan al
+  minimapa de Dota. Todo persistido,
   restaurado al arrancar y conservado al reinstalar encima.
 - **Mapa principal limpio**: mitades Radiant verde / Dire oscura separadas
   por una banda fina de río, líneas suavizadas que pasan por las torres
