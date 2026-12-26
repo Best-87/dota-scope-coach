@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { formatClock, nextEvents, ROLES, ROLE_LABELS, type Faction, type Role } from './domain/timers';
 import { alertsInWindow, estimateRisk, nextScheduledAlert, type CoachAlert } from './domain/alerts';
 import { recommendVision, WARD_SPOTS, spotById, type SpotTag, type VisionRecommendation, type WardSpot } from './domain/vision';
@@ -23,16 +23,22 @@ import {
   saveSettings, type OverlayPreset, type OverlaySettings,
 } from './overlaySettings';
 import {
-  MINIMAP_HOTKEY_LABEL, applyMinimapWindow, currentMinimapPosition,
+  MINIMAP_HOTKEY_LABEL, applyMinimapWindow, currentMinimapSquarePosition,
   emitMinimapEdit, listenMinimapEvents, minimapIsVisible,
   nudgeMinimapWindow, onMinimapMoved, registerMinimapHotkey,
-  setMinimapVisible, startMinimapDrag,
+  resolveMinimapLayout, setMinimapVisible, startMinimapDrag,
 } from './minimap';
 import {
-  MINIMAP_EDIT_KEY, MINIMAP_SETTINGS_KEY, MINIMAP_SIZE_PRESETS,
-  loadMinimapEdit, loadMinimapSettings, parseMinimapSettings,
-  saveMinimapEdit, saveMinimapSettings, type MinimapSettings,
+  MINIMAP_EDIT_KEY, MINIMAP_SETTINGS_KEY, MINIMAP_SIZE_STEP,
+  MINIMAP_TOOLBAR_HEIGHT, loadMinimapEdit, loadMinimapSettings,
+  minimapLayout, minimapOpacityPatch, minimapSizePatch, minimapWindowSize,
+  parseMinimapSettings, saveMinimapEdit, saveMinimapSettings,
+  type MinimapLayout, type MinimapSettings,
 } from './minimapSettings';
+import {
+  CALIBRATION_BASES, CALIBRATION_LANES, CALIBRATION_ROSHAN_PITS,
+  CALIBRATION_TOWERS,
+} from './domain/landmarks';
 
 const TOWERS: Array<[number, number]> = [
   [10, 62], [10, 38], [10, 20], [34, 90], [58, 90], [80, 90],
@@ -139,9 +145,10 @@ function MapSvg(props: {
 }
 
 /** Marca central de agarre en modo edición: el punto evidente para arrastrar. */
-function DragGrip() {
+function DragGrip(props: { small?: boolean }) {
   return (
-    <div className="drag-grip" aria-hidden="true" title="Arrastra desde aquí o desde cualquier fondo">
+    <div className={`drag-grip${props.small ? ' small' : ''}`} aria-hidden="true"
+      title="Arrastra desde aquí o desde cualquier fondo">
       <span>✋</span>
     </div>
   );
@@ -163,9 +170,75 @@ function dragFromBackground(
 }
 
 /**
- * Marcadores del minimapa superpuesto: SOLO destino, ward recomendado,
- * alternativa y guía, sobre fondo transparente (en el mock, sobre el
- * mapa estilizado). La etiqueta lleva destino + cuenta atrás.
+ * Referencias fantasma de calibración sobre fondo TOTALMENTE
+ * transparente: se ve el minimapa de Dota en tiempo real y se alinean
+ * las torres T1/T2/T3 fantasma con las reales. Sin panel, sin textos
+ * grandes, sin etiquetas de tamaño: solo líneas, río, torres, bases,
+ * pits de Roshan, marco con esquinas y agarre central pequeño.
+ */
+function CalibrationGhosts(props: { opacity: number }) {
+  // La opacidad ajustada se nota, pero el fantasma nunca desaparece.
+  const ghostOpacity = 0.45 + 0.55 * props.opacity;
+  return (
+    <svg viewBox="0 0 100 100" className="mm-ghosts" role="img"
+      aria-label="Torres fantasma para alinear con el minimapa de Dota"
+      style={{ opacity: ghostOpacity }}>
+      {/* Río diagonal tenue */}
+      <polygon points="0,66 66,0 100,0 34,100 0,100" className="ghost-river" />
+      <line x1="0" y1="66" x2="66" y2="0" className="ghost-river-edge" />
+      <line x1="34" y1="100" x2="100" y2="34" className="ghost-river-edge" />
+      {/* Líneas */}
+      {CALIBRATION_LANES.map((lane, i) => (
+        <polyline key={i} className="ghost-lane" fill="none"
+          points={lane.map((pt) => `${pt.x},${pt.y}`).join(' ')} />
+      ))}
+      {/* Pits de Roshan */}
+      {CALIBRATION_ROSHAN_PITS.map((pt, i) => (
+        <g key={i}>
+          <circle cx={pt.x} cy={pt.y} r="4" className="ghost-roshan" />
+          <text x={pt.x} y={pt.y + 1.4} className="ghost-roshan-icon">👹</text>
+        </g>
+      ))}
+      {/* Bases */}
+      {CALIBRATION_BASES.map((base) => (
+        <g key={base.faction}>
+          <circle cx={base.point.x} cy={base.point.y} r="4.6"
+            className={`ghost-base ${base.faction}`} />
+          <text x={base.point.x} y={base.point.y + 1.2} className="ghost-base-label">
+            {base.faction === 'radiant' ? 'R' : 'D'}
+          </text>
+        </g>
+      ))}
+      {/* Torres T1/T2/T3/T4 de ambas facciones */}
+      {CALIBRATION_TOWERS.map((t, i) => {
+        const labelDx = t.point.x < 50 ? 2.6 : -2.6;
+        const labelDy = t.point.y < 50 ? 3.4 : -2.2;
+        return (
+          <g key={i}>
+            <rect x={t.point.x - 1.5} y={t.point.y - 1.5} width="3" height="3"
+              className={`ghost-tower ${t.faction}`} />
+            <text x={t.point.x + labelDx} y={t.point.y + labelDy}
+              className={`ghost-tower-label ${t.faction}`}>
+              T{t.tier}
+            </text>
+          </g>
+        );
+      })}
+      {/* Marco y marcas de esquina */}
+      <rect x="0.6" y="0.6" width="98.8" height="98.8" className="ghost-frame" />
+      {([[0, 0], [100, 0], [0, 100], [100, 100]] as const).map(([cx, cy], i) => (
+        <path key={i} className="ghost-corner" fill="none"
+          d={`M ${cx + (cx === 0 ? 9 : -9)} ${cy} L ${cx} ${cy} L ${cx} ${cy + (cy === 0 ? 9 : -9)}`} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Marcadores del minimapa superpuesto en modo normal: SOLO destino,
+ * ward recomendado, alternativa y guía, sobre fondo transparente (en
+ * el mock, sobre el mapa estilizado). En calibración no hay marcadores
+ * ni etiquetas: solo los fantasmas de alineación y el agarre central.
  */
 function MinimapMarkers(props: {
   vision: VisionRecommendation;
@@ -176,11 +249,23 @@ function MinimapMarkers(props: {
   mock?: boolean;
 }) {
   const { vision, destination, origin, opacity, editMode, mock } = props;
+  if (editMode) {
+    return (
+      <div className={`mm-square calibrating${mock ? ' mock' : ''}`}>
+        {mock && (
+          <MapSvg vision={vision} destination={destination} origin={origin}
+            spots={[]} selectedSpot={vision.spot} placedWards={{}} clock={0}
+            className="mm-mock-bg" />
+        )}
+        <CalibrationGhosts opacity={opacity} />
+        <DragGrip small />
+      </div>
+    );
+  }
   const labelLeft = Math.min(80, Math.max(20, destination.point.x));
   const labelTop = Math.min(88, Math.max(12, destination.point.y));
   return (
-    <div className={`mm-square${editMode ? ' calibrating' : ''}${mock ? ' mock' : ''}`}
-      style={{ opacity: editMode ? Math.max(opacity, 0.92) : opacity }}>
+    <div className={`mm-square${mock ? ' mock' : ''}`} style={{ opacity }}>
       {mock && (
         <MapSvg vision={vision} destination={destination} origin={origin}
           spots={[]} selectedSpot={vision.spot} placedWards={{}} clock={0}
@@ -201,52 +286,49 @@ function MinimapMarkers(props: {
         }}>
         ⭐ ward
       </div>
-      {editMode && <DragGrip />}
-      {editMode && <div className="mm-frame-note">Alinea este marco con el minimapa de Dota</div>}
     </div>
   );
 }
 
-/** Panel de calibración del minimapa superpuesto. */
-function MinimapEditor(props: {
+/**
+ * Barra compacta de calibración, FUERA del cuadrado: tamaño −/+,
+ * opacidad −/+, visible, volver abajo-izquierda y Listo. Sin px, sin
+ * presets, sin porcentajes: nada que tape el minimapa. El tamaño
+ * ancla la esquina inferior-izquierda del cuadrado.
+ */
+function MinimapToolbar(props: {
   settings: MinimapSettings;
   onSettings: (patch: Partial<MinimapSettings>) => void;
   onDone?: () => void;
-  /** Sobre el propio cuadrado en calibración: controles compactos. */
-  compact?: boolean;
 }) {
-  const { settings, onSettings, onDone, compact } = props;
+  const { settings, onSettings, onDone } = props;
+  const resize = (direction: 1 | -1) =>
+    onSettings(minimapSizePatch(settings, settings.size + direction * MINIMAP_SIZE_STEP));
   return (
-    <div className={`ov-editor mm-editor${compact ? ' compact' : ''}`}>
-      <p className="drag-hint">{DRAG_HINT}</p>
-      <label className="ov-label">Tamaño del minimapa · {settings.size}px</label>
-      <div className="ov-row">
-        <div className="seg ov-seg">
-          {MINIMAP_SIZE_PRESETS.map((p) => (
-            <button key={p.size} className={settings.size === p.size ? 'active' : ''}
-              onClick={() => onSettings({ size: p.size })}>{p.label}</button>
-          ))}
-        </div>
-      </div>
-      <input type="range" min={180} max={420} step={5} value={settings.size}
-        onChange={(e) => onSettings({ size: Number(e.target.value) })} />
-      <label className="ov-label">Opacidad · {Math.round(settings.opacity * 100)}%</label>
-      <input type="range" min={0.35} max={1} step={0.05} value={settings.opacity}
-        onChange={(e) => onSettings({ opacity: Number(e.target.value) })} />
-      <div className="ov-row">
-        <button className={settings.visible ? 'chip active' : 'chip'}
-          onClick={() => onSettings({ visible: !settings.visible })}>
-          {settings.visible ? '👁️ Visible' : '🙈 Oculto'}
-        </button>
-        <button className="chip" onClick={() => onSettings({ freePos: null })}>
-          ↙ Volver abajo-izquierda
-        </button>
-      </div>
-      {settings.freePos && <p className="ov-free">📍 Posición calibrada por ti</p>}
+    <div className="mm-toolbar" role="toolbar" aria-label="Calibración del minimapa">
+      <span className="mm-tool-group" title="Tamaño (o rueda del ratón sobre el cuadrado, o teclas +/−)">
+        <span className="mm-tool-icon" aria-hidden="true">⤢</span>
+        <button type="button" aria-label="Minimapa más pequeño" onClick={() => resize(-1)}>−</button>
+        <button type="button" aria-label="Minimapa más grande" onClick={() => resize(1)}>+</button>
+      </span>
+      <span className="mm-tool-group" title="Opacidad de los marcadores">
+        <span className="mm-tool-icon" aria-hidden="true">◐</span>
+        <button type="button" aria-label="Menos opacidad"
+          onClick={() => onSettings(minimapOpacityPatch(settings, -1))}>−</button>
+        <button type="button" aria-label="Más opacidad"
+          onClick={() => onSettings(minimapOpacityPatch(settings, 1))}>+</button>
+      </span>
+      <button type="button" className={settings.visible ? 'active' : ''}
+        title={settings.visible ? 'Ocultar marcadores al terminar' : 'Mostrar marcadores al terminar'}
+        aria-label="Mostrar u ocultar marcadores"
+        onClick={() => onSettings({ visible: !settings.visible })}>
+        {settings.visible ? '👁️' : '🙈'}
+      </button>
+      <button type="button" title="Volver abajo-izquierda" aria-label="Volver abajo-izquierda"
+        onClick={() => onSettings({ freePos: null })}>↙</button>
       {onDone && (
-        <button className="primary ov-done" onClick={onDone}>
-          ✅ Listo, volver a click-through
-        </button>
+        <button type="button" className="primary mm-done" title="Listo (Enter o Esc)"
+          onClick={onDone}>✅ Listo</button>
       )}
     </div>
   );
@@ -345,6 +427,17 @@ export default function App() {
   mmEditRef.current = mmEdit;
   const mmSettingsRef = useRef(mmSettings);
   mmSettingsRef.current = mmSettings;
+  // Layout vigente de la ventana minimapa (barra arriba/abajo y offset
+  // del cuadrado). El cuadrado en pantalla no cambia al calibrar.
+  const [mmLayout, setMmLayout] = useState<MinimapLayout>(() =>
+    minimapLayout(null, loadMinimapSettings().freePos ?? { x: 8, y: 8 },
+      loadMinimapSettings(), loadMinimapEdit()));
+  const mmLayoutRef = useRef(mmLayout);
+  mmLayoutRef.current = mmLayout;
+  // Modo del último layout APLICADO a la ventana: al entrar/salir de
+  // calibrar se renderiza con ese layout hasta que la ventana se mueve,
+  // así el cuadrado no salta ni un frame.
+  const [mmAppliedEdit, setMmAppliedEdit] = useState<boolean>(() => loadMinimapEdit());
   const prevOvEditRef = useRef(false);
   const prevMmEditRef = useRef(false);
   const [mapTagFilter, setMapTagFilter] = useState<SpotTag | 'all'>('all');
@@ -472,6 +565,16 @@ export default function App() {
     void setMinimapVisible(next, mmEditRef.current);
   };
 
+  // Rueda del ratón sobre el cuadrado en calibración: tamaño con ancla
+  // inferior-izquierda, viendo el minimapa de Dota en tiempo real.
+  const minimapWheelResize = (e: ReactWheelEvent) => {
+    if (!mmEditRef.current || e.deltaY === 0) return;
+    const direction = e.deltaY < 0 ? 1 : -1;
+    const current = mmSettingsRef.current;
+    updateMmSettings(minimapSizePatch(
+      current, current.size + direction * MINIMAP_SIZE_STEP));
+  };
+
   const applyRemoteRole = (r: Role) => {
     if (!ROLES.includes(r)) return;
     manualRole.current = true;
@@ -574,29 +677,37 @@ export default function App() {
   }, [overlayOnly]);
 
   // La ventana minimapa aplica tamaño/posición/click-through al cambiar
-  // ajustes, con el mismo trato de bordes que el overlay: al calibrar se
-  // desplaza hacia adentro si hace falta y al terminar se guarda la
-  // posición final alineada.
+  // ajustes. La posición guardada es la del CUADRADO: en calibración la
+  // ventana crece solo para la barra (arriba, o abajo si no cabe) y el
+  // cuadrado transparente no se desplaza ni al entrar ni al salir.
   useEffect(() => {
     if (!minimapOnly) return;
-    const enteredEdit = mmEdit && !prevMmEditRef.current;
     const exitedEdit = !mmEdit && prevMmEditRef.current;
+    const editLayout = mmLayoutRef.current;
     prevMmEditRef.current = mmEdit;
+    let cancelled = false;
     const id = setTimeout(async () => {
       let settings = mmSettings;
       if (exitedEdit && settings.freePos) {
-        const pos = await currentMinimapPosition();
-        if (pos) {
+        // Guardar dónde quedó el cuadrado alineado (descontando la barra).
+        const pos = await currentMinimapSquarePosition(editLayout);
+        if (pos && !cancelled) {
           settings = saveMinimapSettings({ ...settings, freePos: pos });
           setMmSettings(settings);
         }
       }
-      void applyMinimapWindow(settings, mmEdit, { enteredEdit });
-    }, 50);
-    return () => clearTimeout(id);
+      const layout = await resolveMinimapLayout(settings, mmEdit);
+      if (cancelled) return;
+      const applied = await applyMinimapWindow(settings, mmEdit, { layout });
+      if (!cancelled) {
+        setMmLayout(applied ?? layout);
+        setMmAppliedEdit(mmEdit);
+      }
+    }, 40);
+    return () => { cancelled = true; clearTimeout(id); };
   }, [minimapOnly, mmSettings, mmEdit]);
 
-  // Arrastre de calibración: guardar la posición donde quedó alineado.
+  // Arrastre de calibración: guardar la posición del cuadrado alineado.
   useEffect(() => {
     if (!minimapOnly) return;
     let unlisten: (() => void) | undefined;
@@ -608,7 +719,7 @@ export default function App() {
       timer = setTimeout(() => {
         setMmSettings((prev) => saveMinimapSettings({ ...prev, freePos: pos }));
       }, 250);
-    }).then((fn) => {
+    }, () => mmLayoutRef.current).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
     });
@@ -645,20 +756,39 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [overlayOnly, ovEdit]);
 
+  // Calibración con teclado: flechas 1px (Shift = 10px) para alinear
+  // las torres fantasma, +/− tamaño con ancla inferior-izquierda,
+  // Enter/Esc termina y vuelve a click-through.
   useEffect(() => {
     if (!minimapOnly || !mmEdit) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element
         && e.target.closest('input, select, textarea')) return;
-      void nudgeMinimapWindow(mmSettingsRef.current, e.key, e.shiftKey)
-        .then((pos) => {
-          if (!pos) return;
-          setMmInteractAt(Date.now());
-          setMmSettings((prev) => saveMinimapSettings({ ...prev, freePos: pos }));
-        });
+      if (e.key === 'Escape' || (e.key === 'Enter'
+        && !(e.target instanceof Element && e.target.closest('button')))) {
+        e.preventDefault();
+        setMmEditAll(false);
+        return;
+      }
+      if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        const direction = e.key === '+' || e.key === '=' ? 1 : -1;
+        const current = mmSettingsRef.current;
+        updateMmSettings(minimapSizePatch(
+          current, current.size + direction * MINIMAP_SIZE_STEP));
+        return;
+      }
+      void nudgeMinimapWindow(
+        mmSettingsRef.current, e.key, e.shiftKey, mmLayoutRef.current,
+      ).then((pos) => {
+        if (!pos) return;
+        setMmInteractAt(Date.now());
+        setMmSettings((prev) => saveMinimapSettings({ ...prev, freePos: pos }));
+      });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minimapOnly, mmEdit]);
 
   // Seguridad: el modo edición se apaga solo tras 90s sin tocarlo, para
@@ -749,23 +879,38 @@ export default function App() {
   const phaseLabel = prettyPhase(gsi?.phase ?? null);
 
   if (minimapOnly) {
+    // El cuadrado va en su offset dentro de la ventana; la barra de
+    // controles queda fuera (arriba o abajo), nunca sobre el minimapa.
+    const layout: MinimapLayout = {
+      placement: mmLayout.placement,
+      squareOffset: mmAppliedEdit ? mmLayout.squareOffset : { x: 0, y: 0 },
+      windowSize: minimapWindowSize(mmSettings, mmAppliedEdit),
+    };
     return (
       <div
         className={`mm-window${mmEdit ? ' calibrating' : ''}`}
-        style={{ width: Math.max(mmSettings.size, mmEdit ? 300 : mmSettings.size), height: mmSettings.size }}
+        style={{ width: layout.windowSize.width, height: layout.windowSize.height }}
         onPointerDown={() => setMmInteractAt(Date.now())}
         onMouseDown={mmEdit ? (e) => dragFromBackground(e, startMinimapDrag) : undefined}
+        onWheel={mmEdit ? minimapWheelResize : undefined}
       >
-        <div style={{ width: mmSettings.size, height: mmSettings.size }}>
+        {mmEdit && (
+          <div className={`mm-toolbar-wrap ${layout.placement}`}
+            style={{ height: MINIMAP_TOOLBAR_HEIGHT }}>
+            <MinimapToolbar settings={mmSettings} onSettings={updateMmSettings}
+              onDone={() => setMmEditAll(false)} />
+          </div>
+        )}
+        <div className="mm-square-wrap"
+          style={{
+            left: layout.squareOffset.x,
+            top: layout.squareOffset.y,
+            width: mmSettings.size,
+            height: mmSettings.size,
+          }}>
           <MinimapMarkers vision={vision} destination={destination} origin={origin}
             opacity={mmSettings.opacity} editMode={mmEdit} />
         </div>
-        {mmEdit && (
-          <div className="mm-calibration">
-            <MinimapEditor settings={mmSettings} onSettings={updateMmSettings}
-              onDone={() => setMmEditAll(false)} compact />
-          </div>
-        )}
       </div>
     );
   }
@@ -1099,16 +1244,20 @@ export default function App() {
             —destino de la voz con cuenta atrás, ⭐ ward recomendado, ○ alternativa
             y guía punteada— sin tapar el minimapa del juego. Calíbralo una vez
             con <strong>🗺️ Calibrar minimapa</strong> o <strong>{MINIMAP_HOTKEY_LABEL}</strong>:
-            arrástralo desde el ✋ central o cualquier fondo y ajusta el tamaño
-            (flechas para el ajuste fino de 1px) hasta alinear el marco con tu
-            minimapa, aunque quede pegado a la esquina. En modo normal es
-            click-through.
+            el cuadrado queda transparente y ves tu minimapa en tiempo real;
+            alinea las torres fantasma T1/T2/T3 con las reales arrastrando
+            desde el ✋ central o cualquier fondo, con la rueda del ratón o
+            +/− para el tamaño (esquina inferior-izquierda fija), flechas
+            para el ajuste fino de 1px y Enter/Esc para terminar. Los
+            controles van en una barra fuera del cuadrado. En modo normal
+            es click-through.
           </p>
-          <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.size }}>
+          <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.size }}
+            onWheel={mmEdit ? minimapWheelResize : undefined}>
             <MinimapMarkers vision={vision} destination={destination} origin={origin}
               opacity={mmSettings.opacity} editMode={mmEdit} mock />
           </div>
-          <MinimapEditor settings={mmSettings} onSettings={updateMmSettings} />
+          <MinimapToolbar settings={mmSettings} onSettings={updateMmSettings} />
           <p className="muted">Riesgo estimado: {risk.reason}. Es una estimación, no información oculta.</p>
         </section>
 

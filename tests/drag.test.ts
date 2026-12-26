@@ -3,7 +3,11 @@ import {
   GRIP_INSET, arrowDelta, centerGrip, clampGripReachable, gripReachable,
   nudgeIntoView, nudgePosition,
 } from '../src/drag';
-import { minimapGrip, minimapPosition, minimapWindowSize, clampMinimapSettings } from '../src/minimapSettings';
+import {
+  MINIMAP_TOOLBAR_HEIGHT, minimapGrip, minimapLayout, minimapPosition,
+  minimapSquarePosition, minimapWindowPosition, minimapWindowSize,
+  clampMinimapSettings,
+} from '../src/minimapSettings';
 import { overlayWindowSize, presetPosition } from '../src/overlaySettings';
 
 const monitor = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -54,12 +58,18 @@ describe('arrastre con agarre central', () => {
     expect(nudgePosition({ x: 0, y: 0 }, 'Enter', false, monitor, grip)).toBeNull();
   });
 
-  it('minimapa: la ventana no crece al calibrar y el marco no se desplaza', () => {
+  it('minimapa: al calibrar crece la ventana para la barra, no el cuadrado', () => {
     const s = clampMinimapSettings({ size: 280, freePos: { x: 8, y: 792 } });
     expect(minimapWindowSize(s, false)).toEqual({ width: 280, height: 280 });
-    expect(minimapWindowSize(s, true)).toEqual({ width: 300, height: 280 });
-    // Pegado a la esquina inferior izquierda: misma posición en ambos modos.
-    expect(minimapPosition(monitor, s)).toEqual({ x: 8, y: 792 });
+    expect(minimapWindowSize(s, true))
+      .toEqual({ width: 280, height: 280 + MINIMAP_TOOLBAR_HEIGHT });
+    // Pegado a la esquina inferior izquierda: el cuadrado queda en el
+    // mismo sitio en ambos modos; solo la ventana sube para la barra.
+    const square = minimapPosition(monitor, s);
+    expect(square).toEqual({ x: 8, y: 792 });
+    const edit = minimapLayout(monitor, square, s, true);
+    expect(minimapSquarePosition(minimapWindowPosition(square, edit), edit))
+      .toEqual(square);
     // Ni siquiera arrastrado fuera: el agarre central queda en pantalla.
     const lost = clampMinimapSettings({ size: 280, freePos: { x: -9999, y: 9999 } });
     const rescued = minimapPosition(monitor, lost);

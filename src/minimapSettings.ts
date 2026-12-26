@@ -9,7 +9,12 @@ export interface MinimapSettings {
   /** Opacidad de los marcadores: 0.35…1. */
   opacity: number;
   visible: boolean;
-  /** Posición libre (px lógicos) tras calibrar; null = abajo-izquierda. */
+  /**
+   * Esquina superior-izquierda del CUADRADO de marcadores (px lógicos)
+   * tras calibrar; null = abajo-izquierda. Nunca es la posición de la
+   * ventana: en calibración la ventana crece para la barra de controles
+   * y el cuadrado queda exactamente donde estaba.
+   */
   freePos: { x: number; y: number } | null;
 }
 
@@ -27,12 +32,24 @@ export const MINIMAP_MARGIN = 8;
 export const MINIMAP_SETTINGS_KEY = 'dotascope-coach:minimap-settings';
 export const MINIMAP_EDIT_KEY = 'dotascope-coach:minimap-edit';
 
-export const MINIMAP_SIZE_PRESETS = [
-  { label: 'S · 220', size: 220 },
-  { label: 'M · 280', size: 280 },
-  { label: 'L · 340', size: 340 },
-  { label: 'XL · 400', size: 400 },
-] as const;
+/** Alto de la barra de controles de calibración (fuera del cuadrado). */
+export const MINIMAP_TOOLBAR_HEIGHT = 44;
+/** Ancho mínimo de la barra: botones compactos sin etiquetas de px. */
+export const MINIMAP_TOOLBAR_MIN_WIDTH = 252;
+/** Paso de tamaño con botones −/+, rueda del ratón y teclas +/−. */
+export const MINIMAP_SIZE_STEP = 5;
+/** Paso de opacidad con botones −/+. */
+export const MINIMAP_OPACITY_STEP = 0.05;
+
+export type MinimapToolbarPlacement = 'above' | 'below';
+
+export interface MinimapLayout {
+  placement: MinimapToolbarPlacement;
+  /** Tamaño lógico total de la ventana (cuadrado + barra si calibra). */
+  windowSize: { width: number; height: number };
+  /** Dónde va el cuadrado dentro de la ventana. */
+  squareOffset: { x: number; y: number };
+}
 
 const clamp = (v: number, min: number, max: number) =>
   Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
@@ -95,20 +112,98 @@ export function saveMinimapEdit(edit: boolean): void {
 }
 
 /**
- * Tamaño lógico de la ventana: el cuadrado de marcadores y nada más,
- * también en calibración (los controles van sobre el propio cuadrado).
- * Antes la ventana crecía hacia abajo en calibración y, pegada al borde
- * inferior, el marco se desplazaba hacia arriba: al pulsar Listo el
- * minimapa quedaba desalineado. Ahora el marco ES la ventana.
+ * Tamaño lógico de la ventana. En modo normal es solo el cuadrado de
+ * marcadores. En calibración la ventana crece SOLO para la barra de
+ * controles, que va fuera del cuadrado (arriba; abajo si el cuadrado
+ * está pegado al borde superior): el cuadrado transparente deja ver el
+ * minimapa de Dota y alinear las torres fantasma en tiempo real.
  */
 export function minimapWindowSize(
   settings: MinimapSettings,
   editMode: boolean,
 ): { width: number; height: number } {
   const size = clampMinimapSettings(settings).size;
+  if (!editMode) return { width: size, height: size };
   return {
-    width: Math.max(size, editMode ? 300 : size),
-    height: size,
+    width: Math.max(size, MINIMAP_TOOLBAR_MIN_WIDTH),
+    height: size + MINIMAP_TOOLBAR_HEIGHT,
+  };
+}
+
+/**
+ * ¿La barra va arriba o abajo del cuadrado? Arriba siempre que quepa
+ * (el minimapa vive abajo-izquierda); si el cuadrado está tan arriba
+ * que la barra saldría de pantalla, va abajo. Si no cabe en ningún
+ * lado, el lado con más espacio. El cuadrado nunca se mueve por esto.
+ */
+export function minimapToolbarPlacement(
+  monitor: Rect | null,
+  squarePos: { x: number; y: number },
+  settings: MinimapSettings,
+): MinimapToolbarPlacement {
+  if (!monitor) return 'above';
+  const size = clampMinimapSettings(settings).size;
+  const spaceAbove = squarePos.y - monitor.y;
+  const spaceBelow = monitor.y + monitor.height - (squarePos.y + size);
+  if (spaceAbove >= MINIMAP_TOOLBAR_HEIGHT) return 'above';
+  if (spaceBelow >= MINIMAP_TOOLBAR_HEIGHT) return 'below';
+  return spaceAbove >= spaceBelow ? 'above' : 'below';
+}
+
+/**
+ * Layout completo de la ventana para un cuadrado en `squarePos`. La
+ * ventana puede ser más ancha que el cuadrado (barra mínima): si eso la
+ * sacaría por la derecha, el cuadrado se desplaza dentro de la ventana
+ * y la ventana se corre a la izquierda, de modo que el cuadrado en
+ * pantalla queda exactamente en `squarePos`.
+ */
+export function minimapLayout(
+  monitor: Rect | null,
+  squarePos: { x: number; y: number },
+  settings: MinimapSettings,
+  editMode: boolean,
+): MinimapLayout {
+  const size = clampMinimapSettings(settings).size;
+  const windowSize = minimapWindowSize(settings, editMode);
+  if (!editMode) {
+    return { placement: 'above', windowSize, squareOffset: { x: 0, y: 0 } };
+  }
+  const placement = minimapToolbarPlacement(monitor, squarePos, settings);
+  let offsetX = 0;
+  const extraWidth = windowSize.width - size;
+  if (monitor && extraWidth > 0) {
+    const overflowRight = squarePos.x + windowSize.width - (monitor.x + monitor.width);
+    if (overflowRight > 0) offsetX = Math.min(extraWidth, overflowRight);
+  }
+  return {
+    placement,
+    windowSize,
+    squareOffset: {
+      x: offsetX,
+      y: placement === 'above' ? MINIMAP_TOOLBAR_HEIGHT : 0,
+    },
+  };
+}
+
+/** Posición de la ventana para que el cuadrado quede en `squarePos`. */
+export function minimapWindowPosition(
+  squarePos: { x: number; y: number },
+  layout: MinimapLayout,
+): { x: number; y: number } {
+  return {
+    x: Math.round(squarePos.x - layout.squareOffset.x),
+    y: Math.round(squarePos.y - layout.squareOffset.y),
+  };
+}
+
+/** Posición del cuadrado a partir de la posición de la ventana. */
+export function minimapSquarePosition(
+  windowPos: { x: number; y: number },
+  layout: MinimapLayout,
+): { x: number; y: number } {
+  return {
+    x: Math.round(windowPos.x + layout.squareOffset.x),
+    y: Math.round(windowPos.y + layout.squareOffset.y),
   };
 }
 
@@ -134,9 +229,10 @@ export function minimapDefaultPosition(
 }
 
 /**
- * Posición final (libre o por defecto). Puede pegarse a los bordes e
- * incluso salir en parte, pero el centro de agarre (✋) siempre queda
- * dentro de la pantalla para poder recuperarla.
+ * Posición final del CUADRADO (libre o por defecto), igual en modo
+ * normal y en calibración: entrar/salir de calibrar no lo desplaza.
+ * Puede pegarse a los bordes e incluso salir en parte, pero el centro
+ * de agarre (✋) siempre queda dentro de la pantalla para recuperarlo.
  */
 export function minimapPosition(
   monitor: Rect,
@@ -144,4 +240,44 @@ export function minimapPosition(
 ): { x: number; y: number } {
   const wanted = settings.freePos ?? minimapDefaultPosition(monitor, settings);
   return clampGripReachable(wanted, monitor, minimapGrip(settings));
+}
+
+/**
+ * Al cambiar el tamaño, la esquina inferior-izquierda del cuadrado
+ * queda fija (es la esquina que Dota ancla en su HUD): el cuadrado
+ * crece hacia arriba y a la derecha, sin perder la alineación de esa
+ * esquina. Sin posición libre, el defecto abajo-izquierda ya ancla así.
+ */
+export function minimapResizedSquarePosition(
+  squarePos: { x: number; y: number },
+  oldSize: number,
+  newSize: number,
+): { x: number; y: number } {
+  return { x: squarePos.x, y: squarePos.y + oldSize - newSize };
+}
+
+/** Patch de tamaño con ancla inferior-izquierda (botones, rueda, +/−). */
+export function minimapSizePatch(
+  settings: MinimapSettings,
+  newSize: number,
+): Partial<MinimapSettings> {
+  const clean = clampMinimapSettings(settings);
+  const size = clampMinimapSettings({ ...clean, size: newSize }).size;
+  if (!clean.freePos || size === clean.size) return { size };
+  return {
+    size,
+    freePos: minimapResizedSquarePosition(clean.freePos, clean.size, size),
+  };
+}
+
+/** Patch de opacidad en pasos, sin mostrar porcentajes en la barra. */
+export function minimapOpacityPatch(
+  settings: MinimapSettings,
+  direction: 1 | -1,
+): Partial<MinimapSettings> {
+  const clean = clampMinimapSettings(settings);
+  const opacity = Math.round(
+    (clean.opacity + direction * MINIMAP_OPACITY_STEP) * 100,
+  ) / 100;
+  return { opacity: clampMinimapSettings({ ...clean, opacity }).opacity };
 }

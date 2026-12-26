@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { deriveDestination, laneAnchor, roleCoversTop } from '../src/domain/destination';
 import {
-  clampMinimapSettings, minimapDefaultPosition, minimapPosition,
+  MINIMAP_TOOLBAR_HEIGHT, clampMinimapSettings, minimapDefaultPosition,
+  minimapLayout, minimapOpacityPatch, minimapPosition, minimapSizePatch,
+  minimapSquarePosition, minimapToolbarPlacement, minimapWindowPosition,
   minimapWindowSize, parseMinimapSettings,
 } from '../src/minimapSettings';
+import {
+  CALIBRATION_BASES, CALIBRATION_ROSHAN_PITS, CALIBRATION_TOWERS,
+} from '../src/domain/landmarks';
 import { WARD_SPOTS } from '../src/domain/vision';
 
 const monitor = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -69,12 +74,86 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(parseMinimapSettings(null).visible).toBe(true);
   });
 
-  it('ventana cuadrada; en calibración no crece (el marco es la ventana)', () => {
-    const s = clampMinimapSettings({ size: 280 });
+  it('calibración: la ventana crece solo para la barra, el cuadrado no se mueve', () => {
+    const s = clampMinimapSettings({ size: 280, freePos: { x: 8, y: 792 } });
     expect(minimapWindowSize(s, false)).toEqual({ width: 280, height: 280 });
-    const edit = minimapWindowSize(s, true);
-    expect(edit.width).toBe(300);
-    expect(edit.height).toBe(280);
+    expect(minimapWindowSize(s, true))
+      .toEqual({ width: 280, height: 280 + MINIMAP_TOOLBAR_HEIGHT });
+    const square = minimapPosition(monitor, s);
+    expect(square).toEqual({ x: 8, y: 792 });
+    // Entrar a calibrar: ventana hacia arriba, cuadrado en el mismo sitio.
+    const edit = minimapLayout(monitor, square, s, true);
+    expect(edit.placement).toBe('above');
+    expect(edit.squareOffset).toEqual({ x: 0, y: MINIMAP_TOOLBAR_HEIGHT });
+    expect(minimapWindowPosition(square, edit))
+      .toEqual({ x: 8, y: 792 - MINIMAP_TOOLBAR_HEIGHT });
+    expect(minimapSquarePosition(minimapWindowPosition(square, edit), edit))
+      .toEqual(square);
+    // Salir de calibrar: ventana = cuadrado, misma posición en pantalla.
+    const normal = minimapLayout(monitor, square, s, false);
+    expect(normal.squareOffset).toEqual({ x: 0, y: 0 });
+    expect(minimapWindowPosition(square, normal)).toEqual(square);
+  });
+
+  it('barra abajo si el cuadrado está pegado arriba; cuadrado intacto', () => {
+    const s = clampMinimapSettings({ size: 280, freePos: { x: 8, y: 4 } });
+    expect(minimapToolbarPlacement(monitor, { x: 8, y: 4 }, s)).toBe('below');
+    const edit = minimapLayout(monitor, { x: 8, y: 4 }, s, true);
+    expect(edit.placement).toBe('below');
+    expect(edit.squareOffset).toEqual({ x: 0, y: 0 });
+    expect(minimapWindowPosition({ x: 8, y: 4 }, edit)).toEqual({ x: 8, y: 4 });
+    // Con espacio arriba, la barra va arriba (caso minimapa abajo-izquierda).
+    expect(minimapToolbarPlacement(monitor, { x: 8, y: 792 }, s)).toBe('above');
+    expect(minimapToolbarPlacement(null, { x: 8, y: 4 }, s)).toBe('above');
+  });
+
+  it('cuadrado pequeño: barra mínima sin desplazar el cuadrado a la derecha', () => {
+    const s = clampMinimapSettings({ size: 180, freePos: { x: 1700, y: 800 } });
+    const edit = minimapLayout(monitor, { x: 1700, y: 800 }, s, true);
+    expect(edit.windowSize.width).toBe(252);
+    // La ventana se corre a la izquierda; el cuadrado queda en su sitio
+    // y la barra entra entera en pantalla.
+    const win = minimapWindowPosition({ x: 1700, y: 800 }, edit);
+    expect(win.x + edit.windowSize.width).toBeLessThanOrEqual(1920);
+    expect(minimapSquarePosition(win, edit)).toEqual({ x: 1700, y: 800 });
+  });
+
+  it('tamaño con ancla inferior-izquierda y opacidad en pasos', () => {
+    const s = clampMinimapSettings({ size: 280, freePos: { x: 8, y: 792 } });
+    const bigger = minimapSizePatch(s, 300);
+    expect(bigger.size).toBe(300);
+    // Esquina inferior-izquierda fija: x igual, borde inferior igual.
+    expect(bigger.freePos).toEqual({ x: 8, y: 772 });
+    expect(bigger.freePos!.y + bigger.size!).toBe(792 + 280);
+    const smaller = minimapSizePatch(s, 260);
+    expect(smaller.freePos).toEqual({ x: 8, y: 812 });
+    // Sin posición libre no se inventa una: el defecto ya ancla abajo.
+    expect(minimapSizePatch(clampMinimapSettings({ size: 280 }), 300))
+      .toEqual({ size: 300 });
+    // Clamp en los extremos.
+    expect(minimapSizePatch(s, 9999).size).toBe(420);
+    expect(minimapOpacityPatch(s, -1).opacity).toBe(0.9);
+    expect(minimapOpacityPatch(clampMinimapSettings({ opacity: 1 }), 1).opacity).toBe(1);
+    expect(minimapOpacityPatch(clampMinimapSettings({ opacity: 0.35 }), -1).opacity).toBe(0.35);
+  });
+
+  it('fantasmas de calibración: T1/T2/T3 de ambas facciones, bases y Roshan', () => {
+    expect(CALIBRATION_TOWERS).toHaveLength(22);
+    for (const faction of ['radiant', 'dire'] as const) {
+      for (const tier of [1, 2, 3] as const) {
+        const towers = CALIBRATION_TOWERS
+          .filter((t) => t.faction === faction && t.tier === tier);
+        expect(towers).toHaveLength(3); // top, mid y bot
+      }
+    }
+    for (const t of CALIBRATION_TOWERS) {
+      expect(t.point.x).toBeGreaterThanOrEqual(0);
+      expect(t.point.x).toBeLessThanOrEqual(100);
+      expect(t.point.y).toBeGreaterThanOrEqual(0);
+      expect(t.point.y).toBeLessThanOrEqual(100);
+    }
+    expect(CALIBRATION_BASES).toHaveLength(2);
+    expect(CALIBRATION_ROSHAN_PITS).toHaveLength(2);
   });
 
   it('posición por defecto abajo-izquierda y libre con agarre siempre visible', () => {

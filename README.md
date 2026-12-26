@@ -56,14 +56,24 @@ para la prueba guiada en partida custom en Windows.
   marcadores**: destino actual de la voz (power/water/bounty rune, Wisdom,
   Tormentor, Roshan, lotus, stack o ward recomendado) con anillo pulsante,
   etiqueta y cuenta atrás, ⭐ ward recomendado, ○ alternativa segura y guía
-  punteada desde tu zona de línea. Click-through en modo normal;
-  calibración con botón **🗺️ Calibrar minimapa** o **Ctrl+Shift+M**:
-  arrastrar desde la marca central ✋ o cualquier fondo del marco (la
-  ventana no crece al calibrar, así el marco alineado no se desplaza;
-  flechas para el ajuste fino de 1px), tamaño 180-420px
-  (presets S/M/L/XL), opacidad y mostrar/ocultar, todo persistido y
-  restaurado al arrancar. La alineación exacta depende de resolución y
-  escala del HUD: se calibra una vez por configuración.
+  punteada desde tu zona de línea. Click-through en modo normal.
+  **Calibración** con botón **🗺️ Calibrar minimapa** o **Ctrl+Shift+M**:
+  el cuadrado queda **totalmente transparente** —se ve el minimapa de Dota
+  en tiempo real— con solo referencias fantasma tenues para alinear:
+  líneas, río diagonal, torres **T1/T2/T3/T4** de ambas facciones con
+  etiqueta, bases, pits de Roshan, marco con esquinas y agarre central
+  pequeño translúcido. Sin panel opaco, sin tamaños ni porcentajes sobre
+  el mapa: los controles van en una **barra compacta fuera del cuadrado**
+  (arriba; abajo si el cuadrado está pegado al borde superior) con
+  tamaño −/+, opacidad −/+, mostrar/ocultar, volver abajo-izquierda y
+  **Listo**. La ventana crece solo para la barra y **el cuadrado no se
+  desplaza** ni al entrar ni al salir de calibrar. Arrastrar desde el
+  cuadrado, el agarre o el fondo de la barra; **rueda del ratón** sobre
+  el cuadrado o teclas **+/−** cambian el tamaño anclando la esquina
+  inferior-izquierda; **flechas** ajuste fino de 1px (Shift = 10px);
+  **Enter/Esc** termina. Todo persistido y restaurado al arrancar. La
+  alineación exacta depende de resolución y escala del HUD: se calibra
+  una vez por configuración alineando las torres fantasma con las reales.
 - **Mapa principal mejorado**: terreno/junglas/high ground/río con flujo,
   árboles, torres por facción, etiquetas de línea, iconos de objetivos,
   leyenda, filtros por categoría y lado, destino de la voz resaltado con

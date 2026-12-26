@@ -1,16 +1,16 @@
 // Control de la ventana minimapa (Tauri): transparente, always-on-top,
-// click-through en modo normal; en calibración se puede arrastrar y
-// redimensionar sobre el minimapa de Dota. Fuera de Tauri es un no-op.
+// click-through en modo normal. En calibración el cuadrado sigue
+// transparente (solo torres fantasma para alinear con el minimapa de
+// Dota) y los controles van en una barra fuera del cuadrado: la
+// ventana crece para la barra sin desplazar el cuadrado. Fuera de
+// Tauri es un no-op.
 import { isTauriRuntime } from './gsi/live';
 import type { Rect } from './overlaySettings';
 import {
-  minimapGrip, minimapPosition, minimapWindowSize, type MinimapSettings,
+  minimapGrip, minimapLayout, minimapPosition, minimapSquarePosition,
+  minimapWindowPosition, type MinimapLayout, type MinimapSettings,
 } from './minimapSettings';
-import {
-  clampGripReachable, gripReachable, nudgeIntoView, nudgePosition,
-  type Point,
-} from './drag';
-import type { ApplyWindowOptions } from './overlay';
+import { gripReachable, nudgePosition, type Point } from './drag';
 
 export const MINIMAP_EDIT_EVENT = 'minimap-edit-mode';
 export const MINIMAP_HOTKEY = 'CommandOrControl+Shift+M';
@@ -102,63 +102,84 @@ async function logicalPosition(win: {
 }
 
 /**
- * Aplica ajustes a la ventana minimapa: tamaño del cuadrado (el marco es
- * la ventana, también en calibración), posición calibrada o
- * abajo-izquierda, y click-through salvo en calibración. Puede pegarse a
- * los bordes, pero el agarre central (✋) siempre queda en pantalla; al
- * entrar a calibrar se desplaza hacia adentro lo justo para verla entera
- * y mientras se calibra manda el arrastre, no el clamp.
+ * Layout que tendrá la ventana con estos ajustes (barra arriba o abajo,
+ * offset del cuadrado). La UI lo usa para renderizar la barra fuera del
+ * cuadrado sin que el cuadrado se desplace ni un píxel.
+ */
+export async function resolveMinimapLayout(
+  settings: MinimapSettings,
+  editMode: boolean,
+): Promise<MinimapLayout> {
+  const rect = await monitorRect().catch(() => null);
+  const squarePos = rect
+    ? minimapPosition(rect, settings)
+    : (settings.freePos ?? { x: 8, y: 8 });
+  return minimapLayout(rect, squarePos, settings, editMode);
+}
+
+/**
+ * Aplica ajustes a la ventana minimapa. La posición guardada es siempre
+ * la del CUADRADO: en calibración la ventana crece hacia arriba (o
+ * hacia abajo si no cabe la barra arriba) y el cuadrado transparente
+ * queda exactamente sobre el minimapa de Dota, igual que en modo
+ * normal. Mientras se arrastra manda el usuario: solo se reposiciona
+ * si el cuadrado destino cambió (tamaño con ancla inferior-izquierda,
+ * reset, flechas) o si el agarre central quedó fuera de pantalla.
+ * Devuelve el layout aplicado, o null fuera de Tauri.
  */
 export async function applyMinimapWindow(
   settings: MinimapSettings,
   editMode: boolean,
-  opts: ApplyWindowOptions = {},
-): Promise<boolean> {
+  opts: { layout?: MinimapLayout } = {},
+): Promise<MinimapLayout | null> {
   const win = await minimapWindow();
-  if (!win) return false;
+  if (!win) return null;
   try {
     const { LogicalSize, LogicalPosition } = await import('@tauri-apps/api/dpi');
-    const size = minimapWindowSize(settings, editMode);
-    await win.setSize(new LogicalSize(size.width, size.height));
-
     const rect = await monitorRect();
-    if (rect) {
-      const grip = minimapGrip(settings);
-      let pos: Point | null = null;
-      if (editMode && settings.freePos && !opts.enteredEdit) {
-        const current = await logicalPosition(win);
-        if (!current || !gripReachable(current, rect, grip)) {
-          pos = clampGripReachable(current ?? settings.freePos, rect, grip);
-        }
-      } else if (opts.enteredEdit) {
-        pos = nudgeIntoView(minimapPosition(rect, settings), rect, size);
-      } else {
-        pos = minimapPosition(rect, settings);
+    const squarePos = rect
+      ? minimapPosition(rect, settings)
+      : (settings.freePos ?? { x: 8, y: 8 });
+    const layout = opts.layout ?? minimapLayout(rect, squarePos, settings, editMode);
+    await win.setSize(new LogicalSize(layout.windowSize.width, layout.windowSize.height));
+
+    const target = minimapWindowPosition(squarePos, layout);
+    let move = true;
+    if (editMode) {
+      const current = await logicalPosition(win);
+      if (current) {
+        const currentSquare = minimapSquarePosition(current, layout);
+        const sameSquare = Math.abs(currentSquare.x - squarePos.x) <= 1
+          && Math.abs(currentSquare.y - squarePos.y) <= 1;
+        const gripOk = !rect || gripReachable(squarePos, rect, minimapGrip(settings));
+        // Arrastrando (o ya alineado): no pelear con el usuario.
+        if (sameSquare && gripOk) move = false;
       }
-      if (pos) {
-        programmaticMoveAt = Date.now();
-        await win.setPosition(new LogicalPosition(pos.x, pos.y));
-      }
+    }
+    if (move) {
+      programmaticMoveAt = Date.now();
+      await win.setPosition(new LogicalPosition(target.x, target.y));
     }
     await win.setIgnoreCursorEvents(!editMode);
     await win.setAlwaysOnTop(true);
     if (settings.visible || editMode) await win.show();
     else await win.hide();
-    return true;
+    return layout;
   } catch {
-    return false;
+    return null;
   }
 }
 
 /**
- * Mueve el minimapa con las flechas del teclado (1px, Shift = 10px) en
- * calibración: ajuste fino para alinear con el minimapa de Dota.
- * Devuelve la posición nueva para guardarla, o null.
+ * Mueve el cuadrado con las flechas del teclado (1px, Shift = 10px) en
+ * calibración: ajuste fino para alinear las torres fantasma con las del
+ * minimapa de Dota. Devuelve la posición nueva del cuadrado, o null.
  */
 export async function nudgeMinimapWindow(
   settings: MinimapSettings,
   key: string,
   shift: boolean,
+  layout: MinimapLayout,
 ): Promise<Point | null> {
   const win = await minimapWindow();
   if (!win) return null;
@@ -166,21 +187,27 @@ export async function nudgeMinimapWindow(
     const rect = await monitorRect();
     const current = await logicalPosition(win);
     if (!rect || !current) return null;
-    const next = nudgePosition(current, key, shift, rect, minimapGrip(settings));
+    const square = minimapSquarePosition(current, layout);
+    const next = nudgePosition(square, key, shift, rect, minimapGrip(settings));
     if (!next) return null;
     const { LogicalPosition } = await import('@tauri-apps/api/dpi');
+    const target = minimapWindowPosition(next, layout);
     programmaticMoveAt = Date.now();
-    await win.setPosition(new LogicalPosition(next.x, next.y));
+    await win.setPosition(new LogicalPosition(target.x, target.y));
     return next;
   } catch {
     return null;
   }
 }
 
-/** Posición lógica actual de la ventana, o null fuera de Tauri. */
-export async function currentMinimapPosition(): Promise<Point | null> {
+/** Posición lógica actual del cuadrado, o null fuera de Tauri. */
+export async function currentMinimapSquarePosition(
+  layout: MinimapLayout,
+): Promise<Point | null> {
   const win = await minimapWindow();
-  return win ? logicalPosition(win) : null;
+  if (!win) return null;
+  const pos = await logicalPosition(win);
+  return pos ? minimapSquarePosition(pos, layout) : null;
 }
 
 /** Empieza a arrastrar la ventana actual (desde cualquier fondo en calibración). */
@@ -191,9 +218,14 @@ export async function startMinimapDrag(): Promise<void> {
   } catch { /* sin Tauri */ }
 }
 
-/** Reporta la posición lógica tras arrastrar en calibración. */
+/**
+ * Reporta la posición lógica del CUADRADO tras arrastrar en calibración
+ * (la ventana incluye la barra; se descuenta su offset con el layout
+ * vigente, que puede cambiar si la barra pasa de arriba a abajo).
+ */
 export async function onMinimapMoved(
   handler: (pos: { x: number; y: number }) => void,
+  getLayout: () => MinimapLayout,
 ): Promise<() => void> {
   const win = await currentWindow();
   if (!win) return () => {};
@@ -201,7 +233,10 @@ export async function onMinimapMoved(
     const unlisten = await win.onMoved(async ({ payload }) => {
       if (wasProgrammaticMove()) return;
       const sf = await win.scaleFactor().catch(() => 1);
-      handler({ x: Math.round(payload.x / sf), y: Math.round(payload.y / sf) });
+      handler(minimapSquarePosition(
+        { x: Math.round(payload.x / sf), y: Math.round(payload.y / sf) },
+        getLayout(),
+      ));
     });
     return unlisten;
   } catch {
