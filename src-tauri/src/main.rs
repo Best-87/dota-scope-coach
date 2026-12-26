@@ -67,6 +67,27 @@ fn main() {
                 }
                 let _ = overlay.show();
             }
+            // Minimapa superpuesto: transparente, solo marcadores, abajo a
+            // la izquierda sobre el minimapa de Dota, click-through. El
+            // frontend aplica la calibración guardada al cargar.
+            if let Some(minimap) = app.get_webview_window("minimap") {
+                let _ = minimap.set_ignore_cursor_events(true);
+                let _ = minimap.set_always_on_top(true);
+                let monitor = minimap
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .or_else(|| minimap.primary_monitor().ok().flatten());
+                if let (Some(monitor), Ok(size)) = (monitor, minimap.outer_size()) {
+                    let margin = (8.0 * monitor.scale_factor()).round() as i32;
+                    let x = monitor.position().x + margin;
+                    let y = monitor.position().y + monitor.size().height as i32
+                        - size.height as i32
+                        - margin;
+                    let _ = minimap.set_position(PhysicalPosition::new(x, y));
+                }
+                let _ = minimap.show();
+            }
             // TODO Fase 1: token generado por instalación y guardado en config local.
             let token = std::env::var("GSI_TOKEN").unwrap_or_else(|_| "TOKEN_DE_PRUEBA".into());
             spawn_gsi_listener(app.handle().clone(), token);

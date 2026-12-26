@@ -47,6 +47,21 @@ para la prueba guiada en partida custom en Windows.
   por héroe. Al pulsar **Listo** vuelve a click-through (y si se olvida en
   edición, se apaga solo a los 90s). Ajustes y posición libre se guardan y
   se restauran al arrancar, validados dentro del monitor.
+- **Minimapa superpuesto**: ventana transparente always-on-top sobre el
+  minimapa de Dota (abajo-izquierda por defecto) que muestra **solo
+  marcadores**: destino actual de la voz (power/water/bounty rune, Wisdom,
+  Tormentor, Roshan, lotus, stack o ward recomendado) con anillo pulsante,
+  etiqueta y cuenta atrás, ⭐ ward recomendado, ○ alternativa segura y guía
+  punteada desde tu zona de línea. Click-through en modo normal;
+  calibración con botón **🗺️ Calibrar minimapa** o **Ctrl+Shift+M**:
+  arrastrar para alinear con el minimapa del juego, tamaño 180-420px
+  (presets S/M/L/XL), opacidad y mostrar/ocultar, todo persistido y
+  restaurado al arrancar. La alineación exacta depende de resolución y
+  escala del HUD: se calibra una vez por configuración.
+- **Mapa principal mejorado**: terreno/junglas/high ground/río con flujo,
+  árboles, torres por facción, etiquetas de línea, iconos de objetivos,
+  leyenda, filtros por categoría y lado, destino de la voz resaltado con
+  la misma guía que el minimapa superpuesto.
 - **GSI en vivo**: normalizador tolerante (`src/gsi/normalize.ts`) +
   cableado (`src/gsi/live.ts`): la app Tauri escucha en `127.0.0.1:3001`,
   emite `gsi-payload` a la ventana principal y al overlay, y al primer

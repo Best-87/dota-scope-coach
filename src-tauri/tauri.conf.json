@@ -24,6 +24,19 @@
         "url": "index.html#overlay",
         "visible": true,
         "width": 300
+      },
+      {
+        "alwaysOnTop": true,
+        "decorations": false,
+        "focus": false,
+        "height": 280,
+        "label": "minimap",
+        "skipTaskbar": true,
+        "title": "DotaScope Coach Minimapa",
+        "transparent": true,
+        "url": "index.html#minimap",
+        "visible": true,
+        "width": 280
       }
     ]
   },
