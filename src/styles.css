@@ -179,7 +179,7 @@ body.overlay-body { overflow: hidden; }
   font-size: 14px; line-height: 1;
 }
 .mm-toolbar button.active { background: #d4af37; color: #171208; font-weight: bold; }
-.mm-toolbar .mm-done { font-size: 13px; padding: 0 5px; }
+.mm-toolbar .mm-done { font-size: 12px; font-weight: bold; padding: 0 8px; white-space: nowrap; }
 .mm-toolbar .mm-1080p { font-size: 11px; font-weight: bold; padding: 0 7px; }
 .mm-tool-group { display: inline-flex; align-items: center; gap: 3px; }
 .mm-tool-icon { color: #ffd75e; font-size: 12px; margin: 0 1px; }

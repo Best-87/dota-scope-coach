@@ -4,7 +4,7 @@ import {
   nudgeIntoView, nudgePosition,
 } from '../src/drag';
 import {
-  MINIMAP_TOOLBAR_HEIGHT, minimapGrip, minimapLayout, minimapPosition,
+  MINIMAP_TOOLBAR_HEIGHT, MINIMAP_TOOLBAR_MIN_WIDTH, minimapGrip, minimapLayout, minimapPosition,
   minimapSquarePosition, minimapWindowPosition, minimapWindowSize,
   clampMinimapSettings,
 } from '../src/minimapSettings';
@@ -62,7 +62,7 @@ describe('arrastre con agarre central', () => {
     const s = clampMinimapSettings({ size: 280, freePos: { x: 8, y: 792 } });
     expect(minimapWindowSize(s, false)).toEqual({ width: 280, height: 280 });
     expect(minimapWindowSize(s, true))
-      .toEqual({ width: 316, height: 280 + MINIMAP_TOOLBAR_HEIGHT });
+      .toEqual({ width: MINIMAP_TOOLBAR_MIN_WIDTH, height: 280 + MINIMAP_TOOLBAR_HEIGHT });
     // Pegado a la esquina inferior izquierda: el cuadrado queda en el
     // mismo sitio en ambos modos; solo la ventana sube para la barra.
     const square = minimapPosition(monitor, s);

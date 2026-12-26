@@ -50,7 +50,7 @@ export const MINIMAP_EDIT_KEY = 'dotascope-coach:minimap-edit';
 /** Alto de la barra de controles de calibración (fuera del cuadrado). */
 export const MINIMAP_TOOLBAR_HEIGHT = 44;
 /** Ancho mínimo de la barra: botones compactos sin etiquetas de px. */
-export const MINIMAP_TOOLBAR_MIN_WIDTH = 316;
+export const MINIMAP_TOOLBAR_MIN_WIDTH = 384;
 /** Paso de tamaño con botones −/+, rueda del ratón y teclas +/−. */
 export const MINIMAP_SIZE_STEP = 5;
 /** Paso de opacidad con botones −/+. */

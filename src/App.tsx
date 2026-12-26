@@ -449,8 +449,9 @@ function MinimapToolbar(props: {
         aria-label="Preset 1080p"
         onClick={() => onSettings(minimap1080pPatch())}>1080p</button>
       {onDone && (
-        <button type="button" className="primary mm-done" title="Listo (Enter o Esc)"
-          aria-label="Listo" onClick={onDone}>✅</button>
+        <button type="button" className="primary mm-done"
+          title="Bloquear: el ratón vuelve a pasar al juego (Enter o Esc)"
+          aria-label="Bloquear minimapa" onClick={onDone}>🔒 Bloquear</button>
       )}
     </div>
   );
@@ -502,7 +503,7 @@ function OverlayEditor(props: {
       {settings.preset === 'free' && <p className="ov-free">📍 Posición libre (arrastrada por ti)</p>}
       {onDone && (
         <button className="primary ov-done" onClick={onDone}>
-          ✅ Listo, volver a click-through
+          🔒 Bloquear, volver a click-through
         </button>
       )}
     </div>
@@ -1156,7 +1157,7 @@ export default function App() {
               {overlayVisible ? '🙈 Ocultar' : '👁️ Mostrar'}
             </button>
             <button className={ovEdit ? 'active' : ''} onClick={() => setEditModeAll(!ovEdit)}>
-              {ovEdit ? '✅ Terminar edición' : '✏️ Editar overlay'}
+              {ovEdit ? '🔒 Bloquear overlay' : '🔓 Desbloquear overlay'}
             </button>
           </div>
           <small className="muted">o {EDIT_HOTKEY_LABEL} dentro de Dota</small>
@@ -1168,7 +1169,7 @@ export default function App() {
               {mmSettings.visible ? '🙈 Ocultar' : '👁️ Mostrar'}
             </button>
             <button className={mmEdit ? 'active' : ''} onClick={() => setMmEditAll(!mmEdit)}>
-              {mmEdit ? '✅ Terminar calibración' : '🗺️ Calibrar minimapa'}
+              {mmEdit ? '🔒 Bloquear minimapa' : '🔓 Desbloquear minimapa'}
             </button>
           </div>
           <small className="muted">o {MINIMAP_HOTKEY_LABEL} dentro de Dota</small>
@@ -1364,7 +1365,7 @@ export default function App() {
             <span className="game-note">Dota en ventana sin bordes · overlay click-through: tus clics pasan al juego</span>
           </div>
           <p className="muted">
-            Personalízalo aquí o en el propio overlay con <strong>✏️ Editar overlay</strong> /{' '}
+            Desbloquéalo aquí o en el propio overlay con <strong>🔓 Desbloquear overlay</strong> /{' '}
             <strong>{EDIT_HOTKEY_LABEL}</strong>: en edición lo arrastras desde el
             ✋ central o desde cualquier fondo (puede pegarse a los bordes, el
             agarre nunca se pierde), ajustas con las flechas de a 1px y cambias
@@ -1382,8 +1383,11 @@ export default function App() {
           <p className="muted">
             Así se verá sobre el minimapa de Dota: solo marcadores transparentes
             —destino de la voz con cuenta atrás, ⭐ ward recomendado, ○ alternativa
-            y guía punteada— sin tapar el minimapa del juego. Calíbralo una vez
-            con <strong>🗺️ Calibrar minimapa</strong> o <strong>{MINIMAP_HOTKEY_LABEL}</strong>:
+            y guía punteada— sin tapar el minimapa del juego. Desbloquéalo con
+            <strong> 🔓 Desbloquear minimapa</strong> o <strong>{MINIMAP_HOTKEY_LABEL}</strong>,
+            ajústalo y pulsa <strong>🔒 Bloquear</strong>: el ratón vuelve a
+            pasar al juego y la calibración queda guardada (sobrevive
+            reinstalar la app encima).
             el rectángulo queda transparente y ves tu minimapa en tiempo real.
             <strong> Estira las asas de esquinas y bordes</strong> hasta que el
             rectángulo coincida exacto con los bordes de tu minimapa (como en
@@ -1391,7 +1395,7 @@ export default function App() {
             arrastra el anillo verde y el rojo sobre los Ancients. La rueda
             del ratón o +/− cambian el tamaño, las flechas ajustan de a 1px,
             tocar un anillo y usar las flechas ajusta ese anillo y Enter/Esc
-            termina. Los controles van en una barra fuera del rectángulo
+            bloquea. Los controles van en una barra fuera del rectángulo
             (⌖ restablece los anillos). En modo normal es click-through.
           </p>
           <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.height }}

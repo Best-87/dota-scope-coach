@@ -38,7 +38,7 @@ para la prueba guiada en partida custom en Windows.
   recomendado.
 - **Overlay mock** tal como se vería en partida: próximo evento, 3 timers,
   alerta principal, indicador de riesgo estimado y estado de conexión.
-- **Overlay personalizable**: botón **✏️ Editar overlay** en la ventana
+- **Overlay personalizable**: botón **🔓 Desbloquear overlay** en la ventana
   principal o atajo global **Ctrl+Shift+O** dentro de Dota. En modo edición
   el overlay deja de ser click-through y se arrastra desde la marca
   central ✋ o desde cualquier fondo del panel (los controles no
@@ -48,16 +48,16 @@ para la prueba guiada en partida custom en Windows.
   cambiar tamaño (S/M/L o slider 80-140%), opacidad (35-100%), esquina
   (6 presets) y tu posición Pos 1-5 desde el propio overlay; el rol se
   sincroniza con la ventana principal como elección manual y se recuerda
-  por héroe. Al pulsar **Listo** vuelve a click-through (y si se olvida en
+  por héroe. Al pulsar **🔒 Bloquear** vuelve a click-through (y si se olvida en
   edición, se apaga solo a los 90s). Ajustes y posición libre se guardan
-  (la final, al pulsar Listo) y se restauran al arrancar.
+  (la final, al bloquear) y se restauran al arrancar.
 - **Minimapa superpuesto**: ventana transparente always-on-top sobre el
   minimapa de Dota (abajo-izquierda por defecto) que muestra **solo
   marcadores**: destino actual de la voz (power/water/bounty rune, Wisdom,
   Tormentor, Roshan, lotus, stack o ward recomendado) con anillo pulsante,
   solo una cuenta atrás pequeña, ⭐ ward recomendado, ○ alternativa segura y guía
   punteada desde tu zona de línea. Click-through en modo normal.
-  **Calibración por dos anclas** con botón **🗺️ Calibrar minimapa** o
+  **Calibración estilo Aura (desbloquear → ajustar → bloquear)** con botón **🔓 Desbloquear minimapa** o
   **Ctrl+Shift+M**: el cuadrado queda **totalmente transparente** —se ve
   el minimapa de Dota en tiempo real— con solo referencias fantasma
   tenues (líneas, río, puntos de torre **sin números**, pits de Roshan)
@@ -79,9 +79,10 @@ para la prueba guiada en partida custom en Windows.
   flechas ajustan ese anillo; **Enter/Esc** termina. Los controles van en una
   **barra compacta fuera del cuadrado** (arriba; abajo si no cabe) con
   tamaño −/+, opacidad −/+, mostrar/ocultar, volver abajo-izquierda,
-  **⌖ restablecer anclas** y **Listo**; la ventana crece solo para la
+  **⌖ restablecer anillos**, **1080p** y **🔒 Bloquear**; la ventana crece solo para la
   barra y **el cuadrado no se desplaza** ni al entrar ni al salir de
-  calibrar. Todo persistido y restaurado al arrancar.
+  calibrar. Al bloquear, el ratón pasa al juego. Todo persistido,
+  restaurado al arrancar y conservado al reinstalar encima.
 - **Mapa principal mejorado**: terreno/junglas/high ground/río con flujo,
   árboles, torres por facción, etiquetas de línea, iconos de objetivos,
   leyenda, filtros por categoría y lado, destino de la voz resaltado con
