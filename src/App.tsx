@@ -38,7 +38,7 @@ import {
   type MinimapHandle, type MinimapLayout, type MinimapSettings,
 } from './minimapSettings';
 import {
-  CALIBRATION_LANES, CALIBRATION_RIVER, CALIBRATION_ROSHAN_PITS,
+  CALIBRATION_LANES,
   CALIBRATION_TOWERS,
 } from './domain/landmarks';
 import {
@@ -81,14 +81,15 @@ function MapSvg(props: {
           <polygon points="96,4 96,70 66,70 48,52 48,4" className="jungle dire-j" />
           <polygon points="4,96 4,64 26,64 40,78 40,96" className="highground radiant-hg" />
           <polygon points="96,4 96,36 74,36 60,22 60,4" className="highground dire-hg" />
-          <polygon points="0,66 66,0 100,34 34,100" className="river" />
-          <path d="M6,72 Q30,44 52,30 T96,6" className="river-flow" fill="none" />
+          <polygon points="0,44 44,0 56,0 100,44 100,56 56,100 44,100 0,56" className="river" />
+          <path d="M4,4 L96,96" className="river-flow" fill="none" />
           {TREES.map(([x, y], i) => (
             <circle key={i} cx={x} cy={y} r="1.7" className="tree" />
           ))}
-          <path d="M10,90 L10,14 Q10,8 16,8 L90,8" className="lane" fill="none" />
-          <path d="M10,90 L84,90 Q90,90 90,84 L90,10" className="lane" fill="none" />
-          <line x1="10" y1="90" x2="90" y2="10" className="lane mid" />
+          {CALIBRATION_LANES.map((lane, i) => (
+            <polyline key={i} className="lane" fill="none"
+              points={lane.map((pt) => `${pt.x},${pt.y}`).join(' ')} />
+          ))}
           <text x="4" y="52" className="map-lane-label">TOP</text>
           <text x="46" y="55" className="map-lane-label">MID</text>
           <text x="88" y="52" className="map-lane-label">BOT</text>
@@ -97,22 +98,22 @@ function MapSvg(props: {
               width="2.8" height="2.8"
               className={`tower tower-${tower.faction}`} />
           ))}
-          <circle cx="10" cy="90" r="4.5" className="base radiant" />
-          <circle cx="90" cy="10" r="4.5" className="base dire" />
+          <circle cx="14.3" cy="82.3" r="4.5" className="base radiant" />
+          <circle cx="83.3" cy="19.8" r="4.5" className="base dire" />
           <text x="4" y="99" className="map-label">Radiant</text>
           <text x="86" y="5" className="map-label">Dire</text>
-          <circle cx="27" cy="31" r="3.2" className="roshan" /><text x="24.4" y="28" className="map-icon">👹</text>
-          <circle cx="73" cy="69" r="3.2" className="roshan" /><text x="70.4" y="66" className="map-icon">👹</text>
-          <text x="34.5" y="34.5" className="map-icon">⚡</text>
-          <text x="60.5" y="60.5" className="map-icon">⚡</text>
-          <text x="17" y="25" className="map-icon">📖</text>
-          <text x="77" y="69" className="map-icon">📖</text>
-          <text x="12" y="40" className="map-icon small">◆</text>
-          <text x="83" y="56" className="map-icon small">◆</text>
-          <text x="57" y="88" className="map-icon small">🌸</text>
-          <text x="37" y="8" className="map-icon small">🌸</text>
-          <text x="11" y="76" className="map-icon small">👹</text>
-          <text x="83" y="20" className="map-icon small">👹</text>
+          <circle cx="30.7" cy="35.6" r="3.2" className="roshan" /><text x="28.1" y="32.6" className="map-icon">👹</text>
+          <circle cx="67.1" cy="66.5" r="3.2" className="roshan" /><text x="64.5" y="63.5" className="map-icon">👹</text>
+          <text x="37.5" y="40.5" className="map-icon">⚡</text>
+          <text x="54.5" y="54.5" className="map-icon">⚡</text>
+          <text x="1" y="42" className="map-icon">📖</text>
+          <text x="94" y="54" className="map-icon">📖</text>
+          <text x="51" y="75" className="map-icon small">◆</text>
+          <text x="41.5" y="20.5" className="map-icon small">◆</text>
+          <text x="92.5" y="73.5" className="map-icon small">🌸</text>
+          <text x="2" y="21.5" className="map-icon small">🌸</text>
+          <text x="93.5" y="84.5" className="map-icon small">👹</text>
+          <text x="1" y="9" className="map-icon small">👹</text>
         </>
       )}
       {/* Guía visual desde tu zona de línea al destino (no es pathfinding) */}
@@ -182,31 +183,18 @@ function dragFromBackground(
  */
 function CalibrationGhosts(props: { opacity: number; anchors: MinimapAnchors }) {
   // La opacidad ajustada se nota, pero el fantasma nunca desaparece.
-  const ghostOpacity = 0.45 + 0.55 * props.opacity;
+  const ghostOpacity = 0.25 + 0.35 * props.opacity;
   const t = (pt: { x: number; y: number }) => transformPoint(pt, props.anchors);
   const pts = (list: Array<{ x: number; y: number }>) =>
     transformPoints(list, props.anchors).map((pt) => `${pt.x},${pt.y}`).join(' ');
-  const riverEdgeA = [t({ x: 0, y: 66 }), t({ x: 66, y: 0 })];
-  const riverEdgeB = [t({ x: 34, y: 100 }), t({ x: 100, y: 34 })];
   return (
     <svg viewBox="0 0 100 100" className="mm-ghosts" role="img" preserveAspectRatio="none"
       aria-label="Referencias fantasma para alinear con el minimapa de Dota"
       style={{ opacity: ghostOpacity }}>
-      {/* Río diagonal tenue */}
-      <polygon points={pts(CALIBRATION_RIVER)} className="ghost-river" />
-      <line x1={riverEdgeA[0].x} y1={riverEdgeA[0].y}
-        x2={riverEdgeA[1].x} y2={riverEdgeA[1].y} className="ghost-river-edge" />
-      <line x1={riverEdgeB[0].x} y1={riverEdgeB[0].y}
-        x2={riverEdgeB[1].x} y2={riverEdgeB[1].y} className="ghost-river-edge" />
-      {/* Líneas */}
+      {/* Sin río: solo líneas y torres tenues */}
       {CALIBRATION_LANES.map((lane, i) => (
         <polyline key={i} className="ghost-lane" fill="none" points={pts(lane)} />
       ))}
-      {/* Pits de Roshan: solo el círculo tenue, sin iconos */}
-      {CALIBRATION_ROSHAN_PITS.map((pt, i) => {
-        const c = t(pt);
-        return <circle key={i} cx={c.x} cy={c.y} r="4" className="ghost-roshan" />;
-      })}
       {/* Torres de ambas facciones: puntos planos, sin números */}
       {CALIBRATION_TOWERS.map((tower, i) => {
         const c = t(tower.point);
@@ -445,7 +433,7 @@ function MinimapToolbar(props: {
         aria-label="Restablecer anclas"
         onClick={() => onSettings(minimapResetAnchorsPatch())}>⌖</button>
       <button type="button" className="mm-1080p"
-        title="Preset Full HD 1920×1080: cuadrado de 340px abajo-izquierda y anillos restablecidos"
+        title="Preset Full HD 1920×1080: cuadrado de 280px abajo-izquierda y anillos restablecidos"
         aria-label="Preset 1080p"
         onClick={() => onSettings(minimap1080pPatch())}>1080p</button>
       {onDone && (
@@ -1417,7 +1405,7 @@ export default function App() {
             </button>
           </div>
           <small className="muted">
-            Monitor Full HD: coloca el cuadrado de 340px abajo-izquierda y
+            Monitor Full HD: coloca el cuadrado de 280px abajo-izquierda y
             restablece los anillos; luego calibra arrastrando el anillo verde
             y el rojo sobre los Ancients.
           </small>

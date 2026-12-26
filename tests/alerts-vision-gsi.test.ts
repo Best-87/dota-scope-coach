@@ -31,11 +31,11 @@ describe('visión support', () => {
   it('antes de power rune recomienda río según rol/facción', () => {
     const r4 = recommendVision(315, 'radiant', 'pos4');
     expect(r4.objective).toContain('Power rune');
-    expect(r4.point).toEqual({ x: 38, y: 34 }); // lado top (offlane Radiant)
+    expect(r4.point).toEqual({ x: 40.1, y: 43.3 }); // lado top (offlane Radiant)
     const d4 = recommendVision(315, 'dire', 'pos4');
-    expect(d4.point).toEqual({ x: 62, y: 66 }); // lado bottom (offlane Dire)
+    expect(d4.point).toEqual({ x: 57.1, y: 57.3 }); // lado bottom (offlane Dire)
     const r5 = recommendVision(315, 'radiant', 'pos5');
-    expect(r5.point).toEqual({ x: 62, y: 66 }); // safe lane Radiant = bottom
+    expect(r5.point).toEqual({ x: 57.1, y: 57.3 }); // safe lane Radiant = bottom
   });
   it('wisdom, tormentor, línea y defensa', () => {
     expect(recommendVision(390, 'radiant', 'pos4').objective).toContain('Wisdom');

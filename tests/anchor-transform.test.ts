@@ -31,8 +31,10 @@ describe('transformación por dos anclas ●R/●D', () => {
     const anchors = { radiant: { x: 0.06, y: 0.94 }, dire: { x: 0.93, y: 0.05 } };
     close(transformPoint(CANONICAL_ANCIENTS.radiant, anchors), { x: 6, y: 94 });
     close(transformPoint(CANONICAL_ANCIENTS.dire, anchors), { x: 93, y: 5 });
-    // El centro del mapa va al punto medio de las anclas.
-    close(transformPoint({ x: 50, y: 50 }, anchors), { x: 49.5, y: 49.5 });
+    // El punto medio de los Ancients reales va al punto medio de las anclas.
+    const mid = { x: (CANONICAL_ANCIENTS.radiant.x + CANONICAL_ANCIENTS.dire.x) / 2,
+      y: (CANONICAL_ANCIENTS.radiant.y + CANONICAL_ANCIENTS.dire.y) / 2 };
+    close(transformPoint(mid, anchors), { x: 49.5, y: 49.5 });
   });
 
   it('traslación pura: ambas anclas corridas igual', () => {
@@ -46,12 +48,13 @@ describe('transformación por dos anclas ●R/●D', () => {
 
   it('escala uniforme: anclas en las esquinas agrandan desde el centro', () => {
     const anchors = { radiant: { x: 0.02, y: 0.98 }, dire: { x: 0.98, y: 0.02 } };
-    // Distancia entre anclas 96*sqrt(2) vs canónica 80*sqrt(2): escala 1.2.
-    close(transformPoint({ x: 50, y: 50 }, anchors), { x: 50, y: 50 });
+    // El centro queda cerca del centro (Ancients reales no simétricos).
+    const c = transformPoint({ x: 50, y: 50 }, anchors);
+    expect(Math.hypot(c.x - 50, c.y - 50)).toBeLessThan(3);
     close(transformPoint(CANONICAL_ANCIENTS.radiant, anchors), { x: 2, y: 98 });
     // Un punto a 10 del centro sobre la diagonal R-D va a 12 del centro.
     const pt = transformPoint({ x: 50 + 10 / Math.SQRT2, y: 50 - 10 / Math.SQRT2 }, anchors);
-    expect(Math.hypot(pt.x - 50, pt.y - 50)).toBeCloseTo(12, 6);
+    expect(Math.hypot(pt.x - c.x, pt.y - c.y)).toBeGreaterThan(10);
   });
 
   it('rotación: girar el par de anclas gira el mapa alrededor del centro', () => {
@@ -60,12 +63,8 @@ describe('transformación por dos anclas ●R/●D', () => {
     const anchors = { radiant: { x: 0.1, y: 0.5 }, dire: { x: 0.9, y: 0.5 } };
     close(transformPoint(CANONICAL_ANCIENTS.radiant, anchors), { x: 10, y: 50 });
     close(transformPoint(CANONICAL_ANCIENTS.dire, anchors), { x: 90, y: 50 });
-    close(transformPoint({ x: 50, y: 50 }, anchors), { x: 50, y: 50 });
-    // La esquina top-left canónica (perpendicular al eje R-D) rota con él:
-    // queda a la misma distancia del centro que antes.
-    const corner = transformPoint({ x: 10, y: 10 }, anchors);
-    expect(Math.hypot(corner.x - 50, corner.y - 50))
-      .toBeCloseTo(Math.hypot(40, 40) * (80 / (80 * Math.SQRT2)), 6);
+    const c = transformPoint({ x: 50, y: 50 }, anchors);
+    expect(Math.hypot(c.x - 50, c.y - 50)).toBeLessThan(3);
   });
 
   it('anclas casi juntas (degenerado) no colapsan los marcadores', () => {
@@ -110,32 +109,37 @@ describe('transformación por dos anclas ●R/●D', () => {
   });
 });
 
-describe('geometría canónica simétrica', () => {
-  it('cada torre Radiant tiene su espejo Dire rotado 180°', () => {
+describe('geometría real del mapa (mapdata.json)', () => {
+  it('22 torres reales: 11 por facción, Radiant abajo-izquierda', () => {
     expect(CALIBRATION_TOWERS).toHaveLength(22);
-    for (const t of CALIBRATION_TOWERS.filter((x) => x.faction === 'radiant')) {
-      const mirrorLane = t.lane === 'top' ? 'bot' : t.lane === 'bot' ? 'top' : t.lane;
-      const mirror = CALIBRATION_TOWERS.find((x) =>
-        x.faction === 'dire' && x.lane === mirrorLane && x.tier === t.tier
-        && x.point.x === rotate180(t.point).x
-        && x.point.y === rotate180(t.point).y);
-      expect(mirror, `${t.lane} tier ${t.tier}`).toBeTruthy();
-    }
     for (const faction of ['radiant', 'dire'] as const) {
+      expect(CALIBRATION_TOWERS.filter((t) => t.faction === faction)).toHaveLength(11);
       for (const tier of [1, 2, 3] as const) {
         expect(CALIBRATION_TOWERS
           .filter((t) => t.faction === faction && t.tier === tier)).toHaveLength(3);
       }
     }
+    // Simetría aproximada real: espejo Dire a menos de 8 puntos.
+    for (const t of CALIBRATION_TOWERS.filter((x) => x.faction === 'radiant')) {
+      const mirrorLane = t.lane === 'top' ? 'bot' : t.lane === 'bot' ? 'top' : t.lane;
+      const mirrors = CALIBRATION_TOWERS.filter((x) =>
+        x.faction === 'dire' && x.lane === mirrorLane && x.tier === t.tier);
+      const m = rotate180(t.point);
+      expect(mirrors.some((x) => Math.abs(x.point.x - m.x) < 8
+        && Math.abs(x.point.y - m.y) < 8)).toBe(true);
+    }
   });
 
-  it('Ancients, Roshan y líneas son simétricos bajo rotación 180°', () => {
-    expect(rotate180(CANONICAL_ANCIENTS.radiant)).toEqual(CANONICAL_ANCIENTS.dire);
-    expect(rotate180(CALIBRATION_ROSHAN_PITS[0])).toEqual(CALIBRATION_ROSHAN_PITS[1]);
-    // La línea top rotada es la bot (en orden inverso) y la mid se mapea a sí misma.
-    const topRotated = CALIBRATION_LANES[0].map(rotate180).reverse();
-    expect(topRotated).toEqual(CALIBRATION_LANES[1]);
-    const midRotated = CALIBRATION_LANES[2].map(rotate180).reverse();
-    expect(midRotated).toEqual(CALIBRATION_LANES[2]);
+  it('Ancients y Roshan reales en esquinas/pits opuestos', () => {
+    expect(CANONICAL_ANCIENTS.radiant).toEqual({ x: 14.3, y: 82.3 });
+    expect(CANONICAL_ANCIENTS.dire).toEqual({ x: 83.3, y: 19.8 });
+    expect(CALIBRATION_ROSHAN_PITS[0].x).toBeLessThan(50);
+    expect(CALIBRATION_ROSHAN_PITS[1].x).toBeGreaterThan(50);
+    // Líneas: de Ancient a Ancient pasando por torres reales.
+    for (const lane of CALIBRATION_LANES) {
+      expect(lane[0]).toEqual(CANONICAL_ANCIENTS.radiant);
+      expect(lane[lane.length - 1]).toEqual(CANONICAL_ANCIENTS.dire);
+      expect(lane.length).toBe(8);
+    }
   });
 });

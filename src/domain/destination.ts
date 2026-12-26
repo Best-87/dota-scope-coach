@@ -25,12 +25,27 @@ export interface Destination {
 
 /** Catálogo de objetivos con coordenadas del mapa estilizado. */
 export const OBJECTIVE_POINTS = {
-  powerTop: { x: 37, y: 37 },
-  powerBottom: { x: 63, y: 63 },
-  waterTop: { x: 43, y: 43 },
-  waterBottom: { x: 57, y: 57 },
-  roshanTop: { x: 27, y: 31 },
-  roshanBottom: { x: 73, y: 69 },
+  // dota_item_rune_spawner_powerup (-1640,1112) y (1180,-1216);
+  // las water runes salen en los mismos spawners.
+  powerTop: { x: 40.1, y: 43.3 },
+  powerBottom: { x: 57.1, y: 57.3 },
+  waterTop: { x: 40.1, y: 43.3 },
+  waterBottom: { x: 57.1, y: 57.3 },
+  // npc_dota_roshan_spawner (-3194,2395) y (2831,-2740)
+  roshanTop: { x: 30.7, y: 35.6 },
+  roshanBottom: { x: 67.1, y: 66.5 },
+  // dota_item_rune_spawner_bounty: Radiant (595,-4660), Dire (-996,4431)
+  bountyRadiant: { x: 53.6, y: 78.1 },
+  bountyDire: { x: 44.0, y: 23.3 },
+  // npc_dota_xp_fountain (Wisdom): Radiant (-8088,768), Dire (8167,-1142)
+  wisdomRadiant: { x: 1.2, y: 45.4 },
+  wisdomDire: { x: 99.3, y: 56.9 },
+  // npc_dota_miniboss_spawner (Tormentor): Radiant (7744,-6208), Dire (-7680,6336)
+  tormentorRadiant: { x: 96.7, y: 87.5 },
+  tormentorDire: { x: 3.7, y: 11.8 },
+  // npc_dota_lotus_pool: Radiant (7504,-4405), Dire (-7548,4209)
+  lotusRadiant: { x: 95.3, y: 76.6 },
+  lotusDire: { x: 4.5, y: 24.6 },
 } as const satisfies Record<string, MapPoint>;
 
 const spotPoint = (id: string): MapPoint => spotById(id)!.point;
@@ -99,22 +114,22 @@ export function deriveDestination(now: number, faction: Faction, role: Role): De
   if (role === 'pos4' || role === 'pos5' || role === 'pos3') {
     const at = nextPeriodic(now, t.wisdom.first, t.wisdom.every);
     list.push(candidate('wisdom', 'Shrine of Wisdom', '📖',
-      spotPoint(radiant ? 'wisdom-radiant' : 'wisdom-dire'),
+      radiant ? OBJECTIVE_POINTS.wisdomRadiant : OBJECTIVE_POINTS.wisdomDire,
       at, now, 45, 'XP clave de support; cubre la entrada.'));
   }
   if (role === 'pos1' || role === 'pos5') {
     const bountyAt = nextPeriodic(now, t.bounty.first + t.bounty.every, t.bounty.every);
     list.push(candidate('bounty', 'Bounty rune', '◆',
-      spotPoint(radiant ? 'bounty-radiant' : 'bounty-dire'),
+      radiant ? OBJECTIVE_POINTS.bountyRadiant : OBJECTIVE_POINTS.bountyDire,
       bountyAt, now, 25, 'Oro de equipo sin exponerte.'));
     const lotusAt = nextPeriodic(now, t.lotus.first, t.lotus.every);
     list.push(candidate('lotus', 'Lotus pool', '🌸',
-      spotPoint(radiant ? 'lotus-radiant' : 'lotus-dire'),
+      radiant ? OBJECTIVE_POINTS.lotusRadiant : OBJECTIVE_POINTS.lotusDire,
       lotusAt, now, 20, 'Sustain gratis en safe lane.'));
   }
   if (now < t.tormentor.first + 120) {
     list.push(candidate('tormentor', 'Tormentor', '👹',
-      spotPoint(radiant ? 'tormentor-radiant' : 'tormentor-dire'),
+      radiant ? OBJECTIVE_POINTS.tormentorRadiant : OBJECTIVE_POINTS.tormentorDire,
       t.tormentor.first, now, role === 'pos3' ? 60 : 45,
       'Prepara visión en su entrada y junta al equipo.'));
   }

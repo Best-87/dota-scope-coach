@@ -32,8 +32,8 @@ export interface MinimapSettings {
 }
 
 export const DEFAULT_MINIMAP_SETTINGS: MinimapSettings = {
-  size: 340,
-  height: 340,
+  size: 280,
+  height: 280,
   opacity: 0.95,
   visible: true,
   freePos: null,
@@ -351,19 +351,18 @@ export function minimapResetAnchorsPatch(): Partial<MinimapSettings> {
 }
 
 /**
- * Preset Full HD 1920x1080: el minimapa grande de Dota a esa resolución
- * (HUD por defecto) ocupa ~340px lógicos en la esquina inferior
- * izquierda. Coloca el cuadrado ahí (x=0, pegado abajo) y restablece
- * las anclas: desde ese punto solo hay que arrastrar los anillos
- * verde/rojo sobre los Ancients reales para el ajuste fino.
+ * Preset Full HD 1920x1080: en la foto del usuario el minimapa real
+ * ocupa ~280px de ancho (no 340: el marco anterior era más ancho que
+ * el minimapa y este se extendía por debajo). Cuadrado 280x280 con
+ * margen de 8px abajo-izquierda y anclas restablecidas.
  */
-export const MINIMAP_1080P_SIZE = 340;
+export const MINIMAP_1080P_SIZE = 280;
 
 export function minimap1080pPatch(): Partial<MinimapSettings> {
   return {
     size: MINIMAP_1080P_SIZE,
     height: MINIMAP_1080P_SIZE,
-    freePos: { x: 0, y: 1080 - MINIMAP_1080P_SIZE },
+    freePos: { x: 8, y: 1080 - MINIMAP_1080P_SIZE - 8 },
     visible: true,
     ...minimapResetAnchorsPatch(),
   };

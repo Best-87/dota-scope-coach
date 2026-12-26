@@ -8,8 +8,8 @@ import {
   minimapWindowSize, parseMinimapSettings,
 } from '../src/minimapSettings';
 import {
-  CANONICAL_ANCIENTS, CALIBRATION_BASES, CALIBRATION_RIVER,
-  CALIBRATION_ROSHAN_PITS, CALIBRATION_TOWERS, rotate180,
+  CANONICAL_ANCIENTS, CALIBRATION_BASES, CALIBRATION_ROSHAN_PITS,
+  CALIBRATION_TOWERS, FOUNTAINS, rotate180, worldToMap,
 } from '../src/domain/landmarks';
 import { OBJECTIVE_POINTS } from '../src/domain/destination';
 import { DEFAULT_ANCHORS } from '../src/domain/anchorTransform';
@@ -23,16 +23,16 @@ describe('destino de la voz', () => {
     expect(d.kind).toBe('power');
     expect(d.urgent).toBe(true);
     expect(d.inSeconds).toBe(30);
-    expect(d.point).toEqual({ x: 37, y: 37 }); // offlane Radiant = top
+    expect(d.point).toEqual({ x: 40.1, y: 43.3 }); // offlane Radiant = top
     const dire = deriveDestination(330, 'dire', 'pos4');
-    expect(dire.point).toEqual({ x: 63, y: 63 }); // offlane Dire = bottom
+    expect(dire.point).toEqual({ x: 57.1, y: 57.3 }); // offlane Dire = bottom
   });
 
   it('pos2 water rune y pos5 wisdom/bounty según reloj', () => {
     expect(deriveDestination(110, 'radiant', 'pos2').kind).toBe('water');
     const wisdom = deriveDestination(400, 'dire', 'pos5');
     expect(wisdom.kind).toBe('wisdom');
-    expect(wisdom.point).toEqual({ x: 80, y: 72 });
+    expect(wisdom.point).toEqual({ x: 99.3, y: 56.9 });
     expect(deriveDestination(465, 'radiant', 'pos5').kind).toBe('bounty');
   });
 
@@ -74,7 +74,7 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(s.size).toBe(560);
     expect(s.opacity).toBe(0.35);
     expect(clampMinimapSettings({ size: 10 }).size).toBe(160);
-    expect(parseMinimapSettings('{oops').size).toBe(340); // defecto 1080p
+    expect(parseMinimapSettings('{oops').size).toBe(280); // defecto 1080p
     expect(parseMinimapSettings(null).visible).toBe(true);
   });
 
@@ -171,20 +171,20 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(minimapPosition(monitor, kept)).toEqual({ x: 12, y: 700 });
   });
 
-  it('preset 1080p: 340px abajo-izquierda pegado abajo, anillos restablecidos', () => {
+  it('preset 1080p: 280px abajo-izquierda con margen, anillos restablecidos', () => {
     const patch = minimap1080pPatch();
-    expect(MINIMAP_1080P_SIZE).toBe(340);
-    expect(patch.size).toBe(340);
-    expect(patch.freePos).toEqual({ x: 0, y: 1080 - 340 });
+    expect(MINIMAP_1080P_SIZE).toBe(280);
+    expect(patch.size).toBe(280);
+    expect(patch.freePos).toEqual({ x: 8, y: 1080 - 280 - 8 });
     expect(patch.visible).toBe(true);
     expect(patch.anchors).toEqual(DEFAULT_ANCHORS);
     const applied = clampMinimapSettings({ size: 220, freePos: { x: 50, y: 50 }, ...patch });
-    expect(minimapPosition(monitor, applied)).toEqual({ x: 0, y: 740 });
+    expect(minimapPosition(monitor, applied)).toEqual({ x: 8, y: 792 });
     // La barra de calibración cabe arriba sin mover el cuadrado.
-    const edit = minimapLayout(monitor, { x: 0, y: 740 }, applied, true);
+    const edit = minimapLayout(monitor, { x: 8, y: 792 }, applied, true);
     expect(edit.placement).toBe('above');
-    expect(minimapWindowPosition({ x: 0, y: 740 }, edit))
-      .toEqual({ x: 0, y: 740 - MINIMAP_TOOLBAR_HEIGHT });
+    expect(minimapWindowPosition({ x: 8, y: 792 }, edit))
+      .toEqual({ x: 8, y: 792 - MINIMAP_TOOLBAR_HEIGHT });
   });
 
   it('geometría consistente: Radiant abajo-izquierda, Dire arriba-derecha, sin flip Y', () => {
@@ -192,20 +192,30 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(CANONICAL_ANCIENTS.radiant.y).toBeGreaterThan(50);
     expect(CANONICAL_ANCIENTS.dire.x).toBeGreaterThan(50);
     expect(CANONICAL_ANCIENTS.dire.y).toBeLessThan(50);
-    // Cada spot radiant tiene su espejo dire por rotación 180°.
-    for (const spot of WARD_SPOTS.filter((w) => w.side === 'radiant')) {
-      const mirror = rotate180(spot.point);
-      expect(WARD_SPOTS.some((w) => w.side === 'dire'
-        && w.point.x === mirror.x && w.point.y === mirror.y)).toBe(true);
+    // Coordenadas reales (mapdata.json, límites ±8288): fuentes en
+    // esquinas opuestas y power runes junto al centro sobre el río.
+    expect(worldToMap(-7456, -6938)).toEqual(FOUNTAINS.radiant);
+    expect(FOUNTAINS.radiant.x).toBeLessThan(8);
+    expect(FOUNTAINS.radiant.y).toBeGreaterThan(88);
+    expect(FOUNTAINS.dire.x).toBeGreaterThan(90);
+    expect(FOUNTAINS.dire.y).toBeLessThan(14);
+    expect(OBJECTIVE_POINTS.powerTop).toEqual(worldToMap(-1640, 1112));
+    expect(OBJECTIVE_POINTS.powerBottom).toEqual(worldToMap(1180, -1216));
+    for (const pt of [OBJECTIVE_POINTS.powerTop, OBJECTIVE_POINTS.powerBottom]) {
+      expect(Math.abs(pt.x - 50)).toBeLessThan(15);
+      expect(Math.abs(pt.y - 50)).toBeLessThan(15);
     }
-    // Objetivos del destino: pares simétricos en el mismo sistema 0-100.
-    expect(rotate180(OBJECTIVE_POINTS.powerTop)).toEqual(OBJECTIVE_POINTS.powerBottom);
-    expect(rotate180(OBJECTIVE_POINTS.waterTop)).toEqual(OBJECTIVE_POINTS.waterBottom);
-    expect(rotate180(OBJECTIVE_POINTS.roshanTop)).toEqual(OBJECTIVE_POINTS.roshanBottom);
-    // El río es una banda diagonal, no un polígono que cubre una esquina.
-    for (const pt of CALIBRATION_RIVER) {
-      expect(Math.abs(pt.x + pt.y - 100)).toBeLessThanOrEqual(34);
+    // Torres Radiant en mitad inferior-izquierda, Dire en la opuesta
+    // (salvo T1 de línea avanzada, que cruza el centro por diseño).
+    for (const t of CALIBRATION_TOWERS.filter((x) => x.tier >= 2)) {
+      if (t.faction === 'radiant') { expect(t.point.x).toBeLessThan(55); expect(t.point.y).toBeGreaterThan(45); }
+      else { expect(t.point.x).toBeGreaterThan(45); expect(t.point.y).toBeLessThan(55); }
     }
+    // Wisdom/Tormentor/Lotus reales en los bordes del mapa.
+    expect(OBJECTIVE_POINTS.wisdomRadiant.x).toBeLessThan(5);
+    expect(OBJECTIVE_POINTS.wisdomDire.x).toBeGreaterThan(95);
+    expect(OBJECTIVE_POINTS.tormentorRadiant.y).toBeGreaterThan(80);
+    expect(OBJECTIVE_POINTS.tormentorDire.y).toBeLessThan(20);
     // Anclas de línea simétricas por facción.
     for (const role of ['pos1', 'pos2', 'pos3', 'pos4', 'pos5'] as const) {
       expect(rotate180(laneAnchor('radiant', role))).toEqual(laneAnchor('dire', role));
