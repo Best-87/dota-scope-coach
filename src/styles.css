@@ -60,9 +60,9 @@ code { color: #ffd75e; }
 .jungle.dire-j { fill: #2a1410; opacity: .8; }
 .tower { fill: #cbbd97; stroke: #171208; stroke-width: .3; }
 .roshan { fill: none; stroke: #e05252; stroke-width: .7; stroke-dasharray: 1.6 1.2; }
-.map-label { fill: #a8977a; font-size: 4px; font-family: inherit; }
-.map-icon { font-size: 4.5px; }
-.map-icon.small { font-size: 3.6px; }
+.map-label { fill: #a8977a; font-size: 2.8px; font-family: inherit; }
+.map-icon { font-size: 3.8px; }
+.map-icon.small { font-size: 3px; }
 .spot { cursor: pointer; }
 .spot:hover .ward-spot { fill: #ffd75e; }
 .ward-spot { fill: #8a7a4d; stroke: #171208; stroke-width: .4; opacity: .85; }
@@ -117,7 +117,7 @@ code { color: #ffd75e; }
 .highground.dire-hg { fill: #381a12; opacity: .75; }
 .river-flow { stroke: #2e6b8a; stroke-width: 1.1; stroke-dasharray: 3 2.4; opacity: .8; }
 .tree { fill: #1e3d14; opacity: .85; }
-.map-lane-label { fill: #8a7a4d; font-size: 3.4px; letter-spacing: 1px; font-family: inherit; }
+.map-lane-label { fill: #8a7a4d; font-size: 2.6px; letter-spacing: .6px; font-family: inherit; }
 .tower-radiant { fill: #9fd8a8; } .tower-dire { fill: #e8a09a; }
 .route-guide { stroke: #ffd75e; stroke-width: 1; stroke-dasharray: 2.4 1.8; opacity: .85; }
 .route-origin { fill: #7ec8e3; stroke: #171208; stroke-width: .5; }
@@ -157,16 +157,8 @@ body.overlay-body { overflow: hidden; }
 .mm-label {
   position: absolute; transform: translate(-50%, -135%);
   background: rgba(10,8,6,.9); border: 1px solid #d4af37; color: #f3e5bb;
-  border-radius: 999px; padding: 3px 9px; font-size: 12px; white-space: nowrap;
+  border-radius: 999px; padding: 1px 5px; font-size: 10px; font-weight: bold; white-space: nowrap;
   pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.5);
-}
-.mm-label strong { color: #ffd75e; }
-.mm-label .mm-now { color: #ff8a7a; }
-.mm-ward-label {
-  position: absolute; transform: translate(-50%, 55%);
-  background: rgba(10,8,6,.82); border: 1px solid #6b5518; color: #ffd75e;
-  border-radius: 999px; padding: 2px 7px; font-size: 11px; white-space: nowrap;
-  pointer-events: none;
 }
 /* Barra de calibración FUERA del cuadrado (arriba; abajo si no cabe):
    compacta, solo iconos, sin px ni porcentajes. */
@@ -183,30 +175,54 @@ body.overlay-body { overflow: hidden; }
   box-shadow: 0 3px 12px rgba(0,0,0,.55);
 }
 .mm-toolbar button {
-  min-width: 26px; height: 28px; padding: 0 5px; border-radius: 999px;
-  font-size: 15px; line-height: 1;
+  min-width: 24px; height: 28px; padding: 0 4px; border-radius: 999px;
+  font-size: 14px; line-height: 1;
 }
 .mm-toolbar button.active { background: #d4af37; color: #171208; font-weight: bold; }
-.mm-toolbar .mm-done { font-size: 12px; font-weight: bold; padding: 0 9px; }
+.mm-toolbar .mm-done { font-size: 13px; padding: 0 5px; }
+.mm-toolbar .mm-1080p { font-size: 11px; font-weight: bold; padding: 0 7px; }
 .mm-tool-group { display: inline-flex; align-items: center; gap: 3px; }
 .mm-tool-icon { color: #ffd75e; font-size: 12px; margin: 0 1px; }
 
-/* Anclas de calibración ●R/●D: anillos arrastrables sobre los Ancients */
+/* Anclas de calibración: anillos planos verde/rojo, sin letras.
+   Área de agarre de 44px; el anillo visible es el span interior. */
 .mm-anchor {
   position: absolute; z-index: 8; transform: translate(-50%, -50%);
-  width: 34px; height: 34px; border-radius: 50%; padding: 0;
+  width: 44px; height: 44px; border-radius: 50%; padding: 0;
   display: flex; align-items: center; justify-content: center;
-  font-size: 14px; font-weight: bold; cursor: grab; touch-action: none;
-  background: rgba(10,8,6,.35); color: #f3e5bb;
-  text-shadow: 0 1px 3px rgba(0,0,0,.9);
+  cursor: grab; touch-action: none; background: transparent; border: none;
 }
 .mm-anchor:active { cursor: grabbing; }
-.mm-anchor.radiant {
+.mm-anchor-ring {
+  width: 28px; height: 28px; border-radius: 50%; pointer-events: none;
+  background: rgba(10,8,6,.25);
+}
+.mm-anchor.radiant .mm-anchor-ring {
   border: 3px solid #57d977;
   box-shadow: 0 0 0 3px rgba(87,217,119,.3), 0 2px 10px rgba(0,0,0,.6);
 }
-.mm-anchor.dire {
+.mm-anchor.dire .mm-anchor-ring {
   border: 3px solid #e05252;
   box-shadow: 0 0 0 3px rgba(224,82,82,.3), 0 2px 10px rgba(0,0,0,.6);
 }
-.mm-anchor.selected { background: rgba(10,8,6,.62); }
+.mm-anchor.selected .mm-anchor-ring {
+  background: rgba(10,8,6,.45);
+  box-shadow: 0 0 0 5px rgba(255,215,94,.55), 0 2px 10px rgba(0,0,0,.6);
+}
+
+/* Asas del rectángulo de calibración (estilo Aura): esquinas y bordes */
+.mm-handle {
+  position: absolute; z-index: 9; width: 22px; height: 22px; padding: 0;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: rgba(255,215,94,.9); border: 2px solid #171208;
+  cursor: grab; touch-action: none; box-shadow: 0 1px 6px rgba(0,0,0,.6);
+}
+.mm-handle:active { cursor: grabbing; }
+.mm-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.mm-handle.n { left: 50%; top: 0; cursor: ns-resize; }
+.mm-handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.mm-handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.mm-handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.mm-handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.mm-handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.mm-handle.w { left: 0; top: 50%; cursor: ew-resize; }

@@ -9,8 +9,10 @@ import {
 export type { MinimapAnchors };
 
 export interface MinimapSettings {
-  /** Lado del cuadrado de marcadores en px lógicos: 180…420. */
+  /** Ancho del rectángulo de marcadores en px lógicos: 160…560. */
   size: number;
+  /** Alto del rectángulo (puede no ser cuadrado al estirarlo): 160…560. */
+  height: number;
   /** Opacidad de los marcadores: 0.35…1. */
   opacity: number;
   visible: boolean;
@@ -30,15 +32,16 @@ export interface MinimapSettings {
 }
 
 export const DEFAULT_MINIMAP_SETTINGS: MinimapSettings = {
-  size: 280,
+  size: 340,
+  height: 340,
   opacity: 0.95,
   visible: true,
   freePos: null,
   anchors: DEFAULT_ANCHORS,
 };
 
-export const MINIMAP_SIZE_MIN = 180;
-export const MINIMAP_SIZE_MAX = 420;
+export const MINIMAP_SIZE_MIN = 160;
+export const MINIMAP_SIZE_MAX = 560;
 export const MINIMAP_MARGIN = 8;
 
 export const MINIMAP_SETTINGS_KEY = 'dotascope-coach:minimap-settings';
@@ -47,7 +50,7 @@ export const MINIMAP_EDIT_KEY = 'dotascope-coach:minimap-edit';
 /** Alto de la barra de controles de calibración (fuera del cuadrado). */
 export const MINIMAP_TOOLBAR_HEIGHT = 44;
 /** Ancho mínimo de la barra: botones compactos sin etiquetas de px. */
-export const MINIMAP_TOOLBAR_MIN_WIDTH = 252;
+export const MINIMAP_TOOLBAR_MIN_WIDTH = 316;
 /** Paso de tamaño con botones −/+, rueda del ratón y teclas +/−. */
 export const MINIMAP_SIZE_STEP = 5;
 /** Paso de opacidad con botones −/+. */
@@ -75,7 +78,10 @@ export function clampMinimapSettings(
       ? { x: Math.round(s.freePos.x), y: Math.round(s.freePos.y) }
       : null;
   return {
-    size: Math.round(clamp(typeof s.size === 'number' ? s.size : 280, MINIMAP_SIZE_MIN, MINIMAP_SIZE_MAX)),
+    size: Math.round(clamp(typeof s.size === 'number' ? s.size : DEFAULT_MINIMAP_SETTINGS.size, MINIMAP_SIZE_MIN, MINIMAP_SIZE_MAX)),
+    height: Math.round(clamp(typeof s.height === 'number' ? s.height
+      : (typeof s.size === 'number' ? s.size : DEFAULT_MINIMAP_SETTINGS.height),
+      MINIMAP_SIZE_MIN, MINIMAP_SIZE_MAX)),
     opacity: clamp(typeof s.opacity === 'number' ? s.opacity : 0.95, 0.35, 1),
     visible: typeof s.visible === 'boolean' ? s.visible : true,
     freePos,
@@ -129,17 +135,17 @@ export function saveMinimapEdit(edit: boolean): void {
  * marcadores. En calibración la ventana crece SOLO para la barra de
  * controles, que va fuera del cuadrado (arriba; abajo si el cuadrado
  * está pegado al borde superior): el cuadrado transparente deja ver el
- * minimapa de Dota y alinear las anclas ●R/●D sobre los Ancients en tiempo real.
+ * minimapa de Dota y alinear los anillos verde/rojo sobre los Ancients en tiempo real.
  */
 export function minimapWindowSize(
   settings: MinimapSettings,
   editMode: boolean,
 ): { width: number; height: number } {
-  const size = clampMinimapSettings(settings).size;
-  if (!editMode) return { width: size, height: size };
+  const clean = clampMinimapSettings(settings);
+  if (!editMode) return { width: clean.size, height: clean.height };
   return {
-    width: Math.max(size, MINIMAP_TOOLBAR_MIN_WIDTH),
-    height: size + MINIMAP_TOOLBAR_HEIGHT,
+    width: Math.max(clean.size, MINIMAP_TOOLBAR_MIN_WIDTH),
+    height: clean.height + MINIMAP_TOOLBAR_HEIGHT,
   };
 }
 
@@ -155,9 +161,9 @@ export function minimapToolbarPlacement(
   settings: MinimapSettings,
 ): MinimapToolbarPlacement {
   if (!monitor) return 'above';
-  const size = clampMinimapSettings(settings).size;
+  const rectH = clampMinimapSettings(settings).height;
   const spaceAbove = squarePos.y - monitor.y;
-  const spaceBelow = monitor.y + monitor.height - (squarePos.y + size);
+  const spaceBelow = monitor.y + monitor.height - (squarePos.y + rectH);
   if (spaceAbove >= MINIMAP_TOOLBAR_HEIGHT) return 'above';
   if (spaceBelow >= MINIMAP_TOOLBAR_HEIGHT) return 'below';
   return spaceAbove >= spaceBelow ? 'above' : 'below';
@@ -222,8 +228,8 @@ export function minimapSquarePosition(
 
 /** Centro de agarre: el centro del cuadrado de marcadores. */
 export function minimapGrip(settings: MinimapSettings): { x: number; y: number } {
-  const size = clampMinimapSettings(settings).size;
-  return { x: Math.round(size / 2), y: Math.round(size / 2) };
+  const clean = clampMinimapSettings(settings);
+  return { x: Math.round(clean.size / 2), y: Math.round(clean.height / 2) };
 }
 
 /**
@@ -234,10 +240,10 @@ export function minimapDefaultPosition(
   monitor: Rect,
   settings: MinimapSettings,
 ): { x: number; y: number } {
-  const size = clampMinimapSettings(settings).size;
+  const rectH = clampMinimapSettings(settings).height;
   return {
     x: monitor.x + MINIMAP_MARGIN,
-    y: monitor.y + monitor.height - size - MINIMAP_MARGIN,
+    y: monitor.y + monitor.height - rectH - MINIMAP_MARGIN,
   };
 }
 
@@ -276,10 +282,49 @@ export function minimapSizePatch(
 ): Partial<MinimapSettings> {
   const clean = clampMinimapSettings(settings);
   const size = clampMinimapSettings({ ...clean, size: newSize }).size;
-  if (!clean.freePos || size === clean.size) return { size };
+  const height = clampMinimapSettings({
+    ...clean, height: clean.height + (size - clean.size),
+  }).height;
+  if (!clean.freePos || size === clean.size) return { size, height };
   return {
     size,
-    freePos: minimapResizedSquarePosition(clean.freePos, clean.size, size),
+    height,
+    freePos: minimapResizedSquarePosition(clean.freePos, clean.height, height),
+  };
+}
+
+export type MinimapHandle =
+  | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+/**
+ * Calibración estilo Aura: arrastrar una esquina/borde estira el
+ * rectángulo transparente exactamente sobre los bordes del minimapa
+ * de Dota (puede quedar no cuadrado). `dx/dy` es el desplazamiento del
+ * ratón desde el inicio del arrastre y `start` el rectángulo inicial
+ * (freePos + size/height), así el cálculo no depende de que la ventana
+ * ya se haya redimensionado. El borde opuesto queda fijo.
+ */
+export function minimapHandlePatch(
+  start: { freePos: { x: number; y: number }; size: number; height: number },
+  handle: MinimapHandle,
+  dx: number,
+  dy: number,
+): Partial<MinimapSettings> {
+  let { x, y } = start.freePos;
+  let width = start.size;
+  let height = start.height;
+  if (handle.includes('e')) width = start.size + dx;
+  if (handle.includes('w')) { width = start.size - dx; x = start.freePos.x + dx; }
+  if (handle.includes('s')) height = start.height + dy;
+  if (handle.includes('n')) { height = start.height - dy; y = start.freePos.y + dy; }
+  const clean = clampMinimapSettings({ size: width, height });
+  // Si el clamp recortó, el borde fijo manda: recalcular x/y.
+  if (handle.includes('w')) x = start.freePos.x + start.size - clean.size;
+  if (handle.includes('n')) y = start.freePos.y + start.height - clean.height;
+  return {
+    size: clean.size,
+    height: clean.height,
+    freePos: { x: Math.round(x), y: Math.round(y) },
   };
 }
 
@@ -302,5 +347,24 @@ export function minimapResetAnchorsPatch(): Partial<MinimapSettings> {
       radiant: { ...DEFAULT_ANCHORS.radiant },
       dire: { ...DEFAULT_ANCHORS.dire },
     },
+  };
+}
+
+/**
+ * Preset Full HD 1920x1080: el minimapa grande de Dota a esa resolución
+ * (HUD por defecto) ocupa ~340px lógicos en la esquina inferior
+ * izquierda. Coloca el cuadrado ahí (x=0, pegado abajo) y restablece
+ * las anclas: desde ese punto solo hay que arrastrar los anillos
+ * verde/rojo sobre los Ancients reales para el ajuste fino.
+ */
+export const MINIMAP_1080P_SIZE = 340;
+
+export function minimap1080pPatch(): Partial<MinimapSettings> {
+  return {
+    size: MINIMAP_1080P_SIZE,
+    height: MINIMAP_1080P_SIZE,
+    freePos: { x: 0, y: 1080 - MINIMAP_1080P_SIZE },
+    visible: true,
+    ...minimapResetAnchorsPatch(),
   };
 }

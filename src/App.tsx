@@ -31,10 +31,11 @@ import {
 import {
   MINIMAP_EDIT_KEY, MINIMAP_SETTINGS_KEY, MINIMAP_SIZE_STEP,
   MINIMAP_TOOLBAR_HEIGHT, loadMinimapEdit, loadMinimapSettings,
-  minimapLayout, minimapOpacityPatch, minimapResetAnchorsPatch,
+  minimap1080pPatch, minimapHandlePatch, minimapLayout, minimapOpacityPatch,
+  minimapResetAnchorsPatch,
   minimapSizePatch, minimapWindowSize,
   parseMinimapSettings, saveMinimapEdit, saveMinimapSettings,
-  type MinimapLayout, type MinimapSettings,
+  type MinimapHandle, type MinimapLayout, type MinimapSettings,
 } from './minimapSettings';
 import {
   CALIBRATION_LANES, CALIBRATION_RIVER, CALIBRATION_ROSHAN_PITS,
@@ -45,11 +46,6 @@ import {
   type AnchorFaction, type MinimapAnchors,
 } from './domain/anchorTransform';
 
-const TOWERS: Array<[number, number]> = [
-  [10, 62], [10, 38], [10, 20], [34, 90], [58, 90], [80, 90],
-  [90, 38], [90, 62], [90, 80], [66, 10], [42, 10], [20, 10],
-  [32, 68], [50, 50], [68, 32],
-];
 const TREES: Array<[number, number]> = [
   [18, 48], [24, 54], [28, 44], [20, 66], [38, 78], [46, 84], [56, 74],
   [82, 52], [76, 46], [72, 56], [80, 34], [62, 22], [54, 16], [44, 26],
@@ -76,6 +72,7 @@ function MapSvg(props: {
   const { vision, destination, origin, spots, selectedSpot, placedWards, clock, onSelect, markersOnly } = props;
   return (
     <svg viewBox="0 0 100 100" className={props.className ?? 'minimap'} role="img"
+      preserveAspectRatio={markersOnly || (props.className ?? '').startsWith('mm-') ? 'none' : undefined}
       aria-label="Mapa de visión con destino y spots de ward">
       {!markersOnly && (
         <>
@@ -84,7 +81,7 @@ function MapSvg(props: {
           <polygon points="96,4 96,70 66,70 48,52 48,4" className="jungle dire-j" />
           <polygon points="4,96 4,64 26,64 40,78 40,96" className="highground radiant-hg" />
           <polygon points="96,4 96,36 74,36 60,22 60,4" className="highground dire-hg" />
-          <polygon points="0,66 66,0 100,0 34,100 0,100" className="river" />
+          <polygon points="0,66 66,0 100,34 34,100" className="river" />
           <path d="M6,72 Q30,44 52,30 T96,6" className="river-flow" fill="none" />
           {TREES.map(([x, y], i) => (
             <circle key={i} cx={x} cy={y} r="1.7" className="tree" />
@@ -95,9 +92,10 @@ function MapSvg(props: {
           <text x="4" y="52" className="map-lane-label">TOP</text>
           <text x="46" y="55" className="map-lane-label">MID</text>
           <text x="88" y="52" className="map-lane-label">BOT</text>
-          {TOWERS.map(([x, y], i) => (
-            <rect key={i} x={x - 1.4} y={y - 1.4} width="2.8" height="2.8"
-              className={`tower ${x + y < 100 ? 'tower-radiant' : 'tower-dire'}`} />
+          {CALIBRATION_TOWERS.map((tower, i) => (
+            <rect key={i} x={tower.point.x - 1.4} y={tower.point.y - 1.4}
+              width="2.8" height="2.8"
+              className={`tower tower-${tower.faction}`} />
           ))}
           <circle cx="10" cy="90" r="4.5" className="base radiant" />
           <circle cx="90" cy="10" r="4.5" className="base dire" />
@@ -191,7 +189,7 @@ function CalibrationGhosts(props: { opacity: number; anchors: MinimapAnchors }) 
   const riverEdgeA = [t({ x: 0, y: 66 }), t({ x: 66, y: 0 })];
   const riverEdgeB = [t({ x: 34, y: 100 }), t({ x: 100, y: 34 })];
   return (
-    <svg viewBox="0 0 100 100" className="mm-ghosts" role="img"
+    <svg viewBox="0 0 100 100" className="mm-ghosts" role="img" preserveAspectRatio="none"
       aria-label="Referencias fantasma para alinear con el minimapa de Dota"
       style={{ opacity: ghostOpacity }}>
       {/* Río diagonal tenue */}
@@ -244,32 +242,46 @@ function MinimapMarkers(props: {
   onAnchors?: (anchors: MinimapAnchors) => void;
   editMode?: boolean;
   mock?: boolean;
+  /** Rectángulo inicial para estirar con las asas (estilo Aura). */
+  getRectStart?: () => Promise<{ freePos: { x: number; y: number }; size: number; height: number }>;
+  onRect?: (patch: Partial<MinimapSettings>) => void;
 }) {
   const { vision, destination, origin, opacity, anchors, onAnchors, editMode, mock } = props;
+  const handleDrag = useRef<{
+    handle: MinimapHandle; screenX: number; screenY: number;
+    start: { freePos: { x: number; y: number }; size: number; height: number };
+  } | null>(null);
   const squareRef = useRef<HTMLDivElement>(null);
   const draggingAnchor = useRef<AnchorFaction | null>(null);
   const [selectedAnchor, setSelectedAnchor] = useState<AnchorFaction>('radiant');
+  // Tras tocar un anillo, las flechas (sin Alt) mueven ESE anillo: es el
+  // respaldo si arrastrar falla. Tocar el fondo devuelve las flechas a
+  // la ventana. Captura + stopPropagation para ganar al handler de la
+  // ventana minimapa que mueve el cuadrado con las mismas flechas.
+  const [anchorFocused, setAnchorFocused] = useState(false);
+  const anchorsRef = useRef(anchors);
+  anchorsRef.current = anchors;
 
-  // Alt+flechas: ajuste fino del ancla seleccionada (la última tocada).
   useEffect(() => {
     if (!editMode || !onAnchors) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey) return;
-      const next = nudgeAnchor(anchors, selectedAnchor, e.key, e.shiftKey);
+      if (!e.altKey && !anchorFocused) return;
+      const next = nudgeAnchor(anchorsRef.current, selectedAnchor, e.key, e.shiftKey);
       if (!next) return;
       e.preventDefault();
+      e.stopPropagation();
       onAnchors(next);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editMode, onAnchors, anchors, selectedAnchor]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editMode, onAnchors, selectedAnchor, anchorFocused]);
 
   if (editMode) {
     const moveAnchor = (faction: AnchorFaction, e: ReactPointerEvent) => {
       const rect = squareRef.current?.getBoundingClientRect();
       if (!rect || rect.width === 0 || !onAnchors) return;
       onAnchors(clampAnchors({
-        ...anchors,
+        ...anchorsRef.current,
         [faction]: {
           x: (e.clientX - rect.left) / rect.width,
           y: (e.clientY - rect.top) / rect.height,
@@ -286,8 +298,8 @@ function MinimapMarkers(props: {
           top: `${anchors[faction].y * 100}%`,
         }}
         title={faction === 'radiant'
-          ? 'Arrastra ●R sobre el Ancient Radiant'
-          : 'Arrastra ●D sobre el Ancient Dire'}
+          ? 'Arrastra el anillo verde sobre el Ancient Radiant (o tócalo y usa las flechas)'
+          : 'Arrastra el anillo rojo sobre el Ancient Dire (o tócalo y usa las flechas)'}
         aria-label={faction === 'radiant'
           ? 'Ancla Radiant: arrastrar sobre el Ancient Radiant'
           : 'Ancla Dire: arrastrar sobre el Ancient Dire'}
@@ -296,9 +308,9 @@ function MinimapMarkers(props: {
           e.stopPropagation();
           e.preventDefault();
           setSelectedAnchor(faction);
+          setAnchorFocused(true);
           draggingAnchor.current = faction;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          moveAnchor(faction, e);
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
         }}
         onPointerMove={(e) => {
           if (draggingAnchor.current === faction) moveAnchor(faction, e);
@@ -306,11 +318,16 @@ function MinimapMarkers(props: {
         onPointerUp={() => { draggingAnchor.current = null; }}
         onPointerCancel={() => { draggingAnchor.current = null; }}
       >
-        {faction === 'radiant' ? 'R' : 'D'}
+        <span className="mm-anchor-ring" aria-hidden="true" />
       </button>
     );
     return (
-      <div ref={squareRef} className={`mm-square calibrating${mock ? ' mock' : ''}`}>
+      <div ref={squareRef} className={`mm-square calibrating${mock ? ' mock' : ''}`}
+        onPointerDown={(e) => {
+          if (!(e.target instanceof Element && e.target.closest('.mm-anchor'))) {
+            setAnchorFocused(false);
+          }
+        }}>
         {mock && (
           <MapSvg vision={vision} destination={destination} origin={origin}
             spots={[]} selectedSpot={vision.spot} placedWards={{}} clock={0}
@@ -320,6 +337,33 @@ function MinimapMarkers(props: {
         {anchorRing('radiant')}
         {anchorRing('dire')}
         <DragGrip small />
+        {props.onRect && props.getRectStart && (
+          (['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as MinimapHandle[]).map((handle) => (
+            <button key={handle} type="button" data-no-drag
+              className={`mm-handle ${handle}`}
+              aria-label={`Estirar borde ${handle} del rectángulo`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={async (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                const start = await props.getRectStart!();
+                handleDrag.current = {
+                  handle, screenX: e.screenX, screenY: e.screenY, start,
+                };
+                try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
+              }}
+              onPointerMove={(e) => {
+                const drag = handleDrag.current;
+                if (!drag || drag.handle !== handle) return;
+                props.onRect!(minimapHandlePatch(
+                  drag.start, handle,
+                  e.screenX - drag.screenX, e.screenY - drag.screenY));
+              }}
+              onPointerUp={() => { handleDrag.current = null; }}
+              onPointerCancel={() => { handleDrag.current = null; }}
+            />
+          ))
+        )}
       </div>
     );
   }
@@ -351,18 +395,11 @@ function MinimapMarkers(props: {
         spots={[visionOnMap.spot, visionOnMap.alternative]}
         selectedSpot={visionOnMap.spot}
         placedWards={{}} clock={0} markersOnly className="mm-markers" />
-      <div className="mm-label" style={{ left: `${labelLeft}%`, top: `${labelTop}%` }}>
-        {destination.icon} {destination.label}
-        {destination.inSeconds > 0 && <strong> · {formatClock(destination.inSeconds)}</strong>}
-        {destination.urgent && <strong className="mm-now"> · ¡ahora!</strong>}
-      </div>
-      <div className="mm-ward-label"
-        style={{
-          left: `${Math.min(82, Math.max(18, spotPoint.x))}%`,
-          top: `${Math.min(92, Math.max(8, spotPoint.y))}%`,
-        }}>
-        ⭐ ward
-      </div>
+      {(destination.inSeconds > 0 || destination.urgent) && (
+        <div className="mm-label" style={{ left: `${labelLeft}%`, top: `${labelTop}%` }}>
+          {formatClock(destination.inSeconds)}
+        </div>
+      )}
     </div>
   );
 }
@@ -383,7 +420,7 @@ function MinimapToolbar(props: {
     onSettings(minimapSizePatch(settings, settings.size + direction * MINIMAP_SIZE_STEP));
   return (
     <div className="mm-toolbar" role="toolbar" aria-label="Calibración del minimapa"
-      title="Arrastra ●R y ●D sobre los Ancients">
+      title="Arrastra los anillos verde y rojo sobre los Ancients">
       <span className="mm-tool-group" title="Tamaño (o rueda del ratón sobre el cuadrado, o teclas +/−)">
         <span className="mm-tool-icon" aria-hidden="true">⤢</span>
         <button type="button" aria-label="Minimapa más pequeño" onClick={() => resize(-1)}>−</button>
@@ -404,12 +441,16 @@ function MinimapToolbar(props: {
       </button>
       <button type="button" title="Volver abajo-izquierda" aria-label="Volver abajo-izquierda"
         onClick={() => onSettings({ freePos: null })}>↙</button>
-      <button type="button" title="Restablecer anclas ●R/●D (arrástralas sobre los Ancients)"
+      <button type="button" title="Restablecer anillos (arrástralos sobre los Ancients)"
         aria-label="Restablecer anclas"
         onClick={() => onSettings(minimapResetAnchorsPatch())}>⌖</button>
+      <button type="button" className="mm-1080p"
+        title="Preset Full HD 1920×1080: cuadrado de 340px abajo-izquierda y anillos restablecidos"
+        aria-label="Preset 1080p"
+        onClick={() => onSettings(minimap1080pPatch())}>1080p</button>
       {onDone && (
         <button type="button" className="primary mm-done" title="Listo (Enter o Esc)"
-          onClick={onDone}>✅ Listo</button>
+          aria-label="Listo" onClick={onDone}>✅</button>
       )}
     </div>
   );
@@ -761,8 +802,16 @@ export default function App() {
   // ajustes. La posición guardada es la del CUADRADO: en calibración la
   // ventana crece solo para la barra (arriba, o abajo si no cabe) y el
   // cuadrado transparente no se desplaza ni al entrar ni al salir.
+  const mmWindowKeyRef = useRef<string>('');
   useEffect(() => {
     if (!minimapOnly) return;
+    // Solo tamaño/posición/visibilidad/edición tocan la ventana. Cambiar
+    // anclas u opacidad es solo render: reaplicar la ventana en cada
+    // movimiento del arrastre la reposicionaba con un freePos viejo.
+    const windowKey = [mmSettings.size, mmSettings.height, mmSettings.visible,
+      mmSettings.freePos?.x ?? '', mmSettings.freePos?.y ?? '', mmEdit].join('|');
+    if (windowKey === mmWindowKeyRef.current) return;
+    mmWindowKeyRef.current = windowKey;
     const exitedEdit = !mmEdit && prevMmEditRef.current;
     const editLayout = mmLayoutRef.current;
     prevMmEditRef.current = mmEdit;
@@ -989,12 +1038,18 @@ export default function App() {
             left: layout.squareOffset.x,
             top: layout.squareOffset.y,
             width: mmSettings.size,
-            height: mmSettings.size,
+            height: mmSettings.height,
           }}>
           <MinimapMarkers vision={vision} destination={destination} origin={origin}
             opacity={mmSettings.opacity} anchors={mmSettings.anchors}
             onAnchors={(anchors) => updateMmSettings({ anchors })}
-            editMode={mmEdit} />
+            editMode={mmEdit}
+            getRectStart={async () => ({
+              freePos: mmSettings.freePos
+                ?? await currentMinimapSquarePosition(layout) ?? { x: 0, y: 740 },
+              size: mmSettings.size, height: mmSettings.height,
+            })}
+            onRect={(patch) => updateMmSettings(patch)} />
         </div>
       </div>
     );
@@ -1329,24 +1384,39 @@ export default function App() {
             —destino de la voz con cuenta atrás, ⭐ ward recomendado, ○ alternativa
             y guía punteada— sin tapar el minimapa del juego. Calíbralo una vez
             con <strong>🗺️ Calibrar minimapa</strong> o <strong>{MINIMAP_HOTKEY_LABEL}</strong>:
-            el cuadrado queda transparente y ves tu minimapa en tiempo real.
-            <strong> Arrastra ●R y ●D sobre los Ancients</strong> (verde =
-            Radiant, roja = Dire): al alinear los dos Ancients, todo el mapa
-            —destino, ward y guía— se escala y se coloca solo. Arrastrar el
-            fondo mueve el cuadrado, la rueda del ratón o +/− cambian el
-            tamaño, las flechas ajustan la ventana de a 1px, Alt+flechas el
-            ancla tocada y Enter/Esc termina. Los controles van en una barra
-            fuera del cuadrado (⌖ restablece las anclas). En modo normal es
-            click-through.
+            el rectángulo queda transparente y ves tu minimapa en tiempo real.
+            <strong> Estira las asas de esquinas y bordes</strong> hasta que el
+            rectángulo coincida exacto con los bordes de tu minimapa (como en
+            Aura); arrastrar el interior lo mueve. Si aún falta ajuste fino,
+            arrastra el anillo verde y el rojo sobre los Ancients. La rueda
+            del ratón o +/− cambian el tamaño, las flechas ajustan de a 1px,
+            tocar un anillo y usar las flechas ajusta ese anillo y Enter/Esc
+            termina. Los controles van en una barra fuera del rectángulo
+            (⌖ restablece los anillos). En modo normal es click-through.
           </p>
-          <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.size }}
+          <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.height }}
             onWheel={mmEdit ? minimapWheelResize : undefined}>
             <MinimapMarkers vision={vision} destination={destination} origin={origin}
               opacity={mmSettings.opacity} anchors={mmSettings.anchors}
               onAnchors={(anchors) => updateMmSettings({ anchors })}
-              editMode={mmEdit} mock />
+              editMode={mmEdit} mock
+              getRectStart={async () => ({
+                freePos: mmSettings.freePos ?? { x: 0, y: 1080 - mmSettings.height },
+                size: mmSettings.size, height: mmSettings.height,
+              })}
+              onRect={(patch) => updateMmSettings(patch)} />
           </div>
           <MinimapToolbar settings={mmSettings} onSettings={updateMmSettings} />
+          <div className="seg">
+            <button onClick={() => updateMmSettings(minimap1080pPatch())}>
+              📺 Preset 1080p (1920×1080)
+            </button>
+          </div>
+          <small className="muted">
+            Monitor Full HD: coloca el cuadrado de 340px abajo-izquierda y
+            restablece los anillos; luego calibra arrastrando el anillo verde
+            y el rojo sobre los Ancients.
+          </small>
           <p className="muted">Riesgo estimado: {risk.reason}. Es una estimación, no información oculta.</p>
         </section>
 

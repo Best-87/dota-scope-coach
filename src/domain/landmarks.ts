@@ -93,6 +93,5 @@ export const CALIBRATION_LANES: MapPoint[][] = [
 
 /** Río diagonal como polígono fantasma (simétrico bajo rotación 180°). */
 export const CALIBRATION_RIVER: MapPoint[] = [
-  { x: 0, y: 66 }, { x: 66, y: 0 }, { x: 100, y: 0 },
-  { x: 34, y: 100 }, { x: 0, y: 100 },
+  { x: 0, y: 66 }, { x: 66, y: 0 }, { x: 100, y: 34 }, { x: 34, y: 100 },
 ];

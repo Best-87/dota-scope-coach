@@ -55,14 +55,19 @@ para la prueba guiada en partida custom en Windows.
   minimapa de Dota (abajo-izquierda por defecto) que muestra **solo
   marcadores**: destino actual de la voz (power/water/bounty rune, Wisdom,
   Tormentor, Roshan, lotus, stack o ward recomendado) con anillo pulsante,
-  etiqueta y cuenta atrás, ⭐ ward recomendado, ○ alternativa segura y guía
+  solo una cuenta atrás pequeña, ⭐ ward recomendado, ○ alternativa segura y guía
   punteada desde tu zona de línea. Click-through en modo normal.
   **Calibración por dos anclas** con botón **🗺️ Calibrar minimapa** o
   **Ctrl+Shift+M**: el cuadrado queda **totalmente transparente** —se ve
   el minimapa de Dota en tiempo real— con solo referencias fantasma
   tenues (líneas, río, puntos de torre **sin números**, pits de Roshan)
-  y dos anillos arrastrables: **●R verde** y **●D roja**. **Arrastra ●R
-  y ●D sobre los Ancients** reales; la transformación de similitud
+  y **asas en esquinas y bordes estilo Aura**: estira el rectángulo
+  transparente hasta que coincida exacto con los bordes de tu minimapa
+  (puede quedar no cuadrado; se guarda el rectángulo). Botón **1080p**
+  en la barra y en la tarjeta principal: preset Full HD 1920×1080 con
+  rectángulo de 340×340 abajo-izquierda. Como ajuste fino quedan dos
+  anillos arrastrables sin letras, verde y rojo: **arrástralos sobre
+  los Ancients** reales (o tócalos y usa las flechas); la transformación de similitud
   (traslación + escala uniforme + rotación) que lleva los Ancients
   canónicos a las anclas se aplica a **todos** los marcadores (destino,
   ward recomendado, alternativa, guía) y a los fantasmas, así alinear
@@ -70,8 +75,8 @@ para la prueba guiada en partida custom en Windows.
   fracciones del cuadrado. Arrastrar un ancla mueve solo el ancla;
   arrastrar el fondo mueve la ventana; **rueda del ratón** o **+/−**
   cambian el tamaño anclando la esquina inferior-izquierda; **flechas**
-  mueven la ventana de a 1px (Shift = 10px) y **Alt+flechas** ajustan
-  el ancla tocada; **Enter/Esc** termina. Los controles van en una
+  mueven la ventana de a 1px (Shift = 10px); tras tocar un anillo, las
+  flechas ajustan ese anillo; **Enter/Esc** termina. Los controles van en una
   **barra compacta fuera del cuadrado** (arriba; abajo si no cabe) con
   tamaño −/+, opacidad −/+, mostrar/ocultar, volver abajo-izquierda,
   **⌖ restablecer anclas** y **Listo**; la ventana crece solo para la
