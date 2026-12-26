@@ -40,13 +40,17 @@ para la prueba guiada en partida custom en Windows.
   alerta principal, indicador de riesgo estimado y estado de conexión.
 - **Overlay personalizable**: botón **✏️ Editar overlay** en la ventana
   principal o atajo global **Ctrl+Shift+O** dentro de Dota. En modo edición
-  el overlay deja de ser click-through y se puede arrastrar libremente,
+  el overlay deja de ser click-through y se arrastra desde la marca
+  central ✋ o desde cualquier fondo del panel (los controles no
+  arrastran); puede pegarse a los bordes sin perder el agarre, al entrar
+  en edición se desplaza hacia adentro si quedó al borde y las flechas
+  del teclado lo mueven de a 1px (Shift = 10px). También se puede
   cambiar tamaño (S/M/L o slider 80-140%), opacidad (35-100%), esquina
   (6 presets) y tu posición Pos 1-5 desde el propio overlay; el rol se
   sincroniza con la ventana principal como elección manual y se recuerda
   por héroe. Al pulsar **Listo** vuelve a click-through (y si se olvida en
-  edición, se apaga solo a los 90s). Ajustes y posición libre se guardan y
-  se restauran al arrancar, validados dentro del monitor.
+  edición, se apaga solo a los 90s). Ajustes y posición libre se guardan
+  (la final, al pulsar Listo) y se restauran al arrancar.
 - **Minimapa superpuesto**: ventana transparente always-on-top sobre el
   minimapa de Dota (abajo-izquierda por defecto) que muestra **solo
   marcadores**: destino actual de la voz (power/water/bounty rune, Wisdom,
@@ -54,7 +58,9 @@ para la prueba guiada en partida custom en Windows.
   etiqueta y cuenta atrás, ⭐ ward recomendado, ○ alternativa segura y guía
   punteada desde tu zona de línea. Click-through en modo normal;
   calibración con botón **🗺️ Calibrar minimapa** o **Ctrl+Shift+M**:
-  arrastrar para alinear con el minimapa del juego, tamaño 180-420px
+  arrastrar desde la marca central ✋ o cualquier fondo del marco (la
+  ventana no crece al calibrar, así el marco alineado no se desplaza;
+  flechas para el ajuste fino de 1px), tamaño 180-420px
   (presets S/M/L/XL), opacidad y mostrar/ocultar, todo persistido y
   restaurado al arrancar. La alineación exacta depende de resolución y
   escala del HUD: se calibra una vez por configuración.

@@ -3,9 +3,13 @@
 // Fuera de Tauri (preview/navegador) todo es un no-op seguro.
 import { isTauriRuntime } from './gsi/live';
 import {
-  clampToMonitor, overlayWindowSize, presetPosition,
+  overlayWindowSize, presetPosition,
   type OverlaySettings, type Rect,
 } from './overlaySettings';
+import {
+  centerGrip, clampGripReachable, gripReachable, nudgeIntoView,
+  nudgePosition, type Point,
+} from './drag';
 import type { Role } from './domain/timers';
 
 export const EDIT_EVENT = 'overlay-edit-mode';
@@ -66,15 +70,57 @@ export async function setOverlayVisible(visible: boolean, editMode = false): Pro
 let programmaticMoveAt = 0;
 export const wasProgrammaticMove = () => Date.now() - programmaticMoveAt < 600;
 
+async function monitorRect(): Promise<Rect | null> {
+  try {
+    const { currentMonitor, primaryMonitor } = await import('@tauri-apps/api/window');
+    const monitor = (await currentMonitor().catch(() => null))
+      ?? (await primaryMonitor().catch(() => null));
+    if (!monitor) return null;
+    const sf = monitor.scaleFactor || 1;
+    return {
+      x: monitor.position.x / sf,
+      y: monitor.position.y / sf,
+      width: monitor.size.width / sf,
+      height: monitor.size.height / sf,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function logicalPosition(win: {
+  outerPosition: () => Promise<{ x: number; y: number }>;
+  scaleFactor: () => Promise<number>;
+}): Promise<Point | null> {
+  try {
+    const [pos, sf] = await Promise.all([
+      win.outerPosition(),
+      win.scaleFactor().catch(() => 1),
+    ]);
+    return { x: Math.round(pos.x / (sf || 1)), y: Math.round(pos.y / (sf || 1)) };
+  } catch {
+    return null;
+  }
+}
+
+export interface ApplyWindowOptions {
+  /** Acaba de entrar en edición: desplazar hacia adentro si está al borde. */
+  enteredEdit?: boolean;
+}
+
 /**
  * Aplica ajustes a la ventana overlay: tamaño según escala/modo, posición
- * según preset o posición libre (validada dentro del monitor) y
- * click-through según modo edición. Solo la ventana overlay debería
- * llamarla sobre sí misma; desde la principal también funciona.
+ * según preset o posición libre y click-through según modo edición.
+ * La posición libre puede pegarse a los bordes e incluso salir en parte,
+ * pero el agarre central (✋) siempre queda dentro de la pantalla; al
+ * entrar en edición la ventana se desplaza hacia adentro lo justo para
+ * verla entera. Mientras se edita en posición libre no se reposiciona:
+ * manda el arrastre del usuario, no el clamp.
  */
 export async function applyOverlayWindow(
   settings: OverlaySettings,
   editMode: boolean,
+  opts: ApplyWindowOptions = {},
 ): Promise<boolean> {
   const win = await overlayWindow();
   if (!win) return false;
@@ -83,25 +129,34 @@ export async function applyOverlayWindow(
     const size = overlayWindowSize(settings.scale, editMode);
     await win.setSize(new LogicalSize(size.width, size.height));
 
-    const { currentMonitor, primaryMonitor } = await import('@tauri-apps/api/window');
-    const monitor = (await currentMonitor().catch(() => null))
-      ?? (await primaryMonitor().catch(() => null));
-    if (monitor) {
-      const sf = monitor.scaleFactor || 1;
-      const rect: Rect = {
-        x: monitor.position.x / sf,
-        y: monitor.position.y / sf,
-        width: monitor.size.width / sf,
-        height: monitor.size.height / sf,
-      };
-      const pos = settings.preset === 'free' && settings.freePos
-        ? clampToMonitor(settings.freePos, rect, size)
-        : presetPosition(
-            settings.preset === 'free' ? 'top-right' : settings.preset,
-            rect, size,
+    const rect = await monitorRect();
+    if (rect) {
+      const grip = centerGrip(size);
+      let pos: Point | null = null;
+      if (settings.preset !== 'free') {
+        pos = presetPosition(settings.preset, rect, size);
+      } else if (settings.freePos) {
+        if (editMode && !opts.enteredEdit) {
+          // Editando: no pelear con el arrastre; solo rescatar si el
+          // agarre quedó fuera de la pantalla.
+          const current = await logicalPosition(win);
+          if (!current || !gripReachable(current, rect, grip)) {
+            pos = clampGripReachable(current ?? settings.freePos, rect, grip);
+          }
+        } else if (opts.enteredEdit) {
+          pos = nudgeIntoView(
+            clampGripReachable(settings.freePos, rect, grip), rect, size,
           );
-      programmaticMoveAt = Date.now();
-      await win.setPosition(new LogicalPosition(pos.x, pos.y));
+        } else {
+          pos = clampGripReachable(settings.freePos, rect, grip);
+        }
+      } else {
+        pos = presetPosition('top-right', rect, size);
+      }
+      if (pos) {
+        programmaticMoveAt = Date.now();
+        await win.setPosition(new LogicalPosition(pos.x, pos.y));
+      }
     }
     await win.setIgnoreCursorEvents(!editMode);
     await win.setAlwaysOnTop(true);
@@ -111,7 +166,40 @@ export async function applyOverlayWindow(
   }
 }
 
-/** Empieza a arrastrar la ventana actual (asa del modo edición). */
+/**
+ * Mueve el overlay con las flechas del teclado (1px, Shift = 10px) en
+ * modo edición. Devuelve la posición nueva para guardarla, o null.
+ */
+export async function nudgeOverlayWindow(
+  settings: OverlaySettings,
+  key: string,
+  shift: boolean,
+): Promise<Point | null> {
+  const win = await overlayWindow();
+  if (!win) return null;
+  try {
+    const rect = await monitorRect();
+    const current = await logicalPosition(win);
+    if (!rect || !current) return null;
+    const size = overlayWindowSize(settings.scale, true);
+    const next = nudgePosition(current, key, shift, rect, centerGrip(size));
+    if (!next) return null;
+    const { LogicalPosition } = await import('@tauri-apps/api/dpi');
+    programmaticMoveAt = Date.now();
+    await win.setPosition(new LogicalPosition(next.x, next.y));
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+/** Posición lógica actual de la ventana, o null fuera de Tauri. */
+export async function currentOverlayPosition(): Promise<Point | null> {
+  const win = await overlayWindow();
+  return win ? logicalPosition(win) : null;
+}
+
+/** Empieza a arrastrar la ventana actual (desde cualquier fondo en edición). */
 export async function startOverlayDrag(): Promise<void> {
   const win = await currentWindow();
   try {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { formatClock, nextEvents, ROLES, ROLE_LABELS, type Faction, type Role } from './domain/timers';
 import { alertsInWindow, estimateRisk, nextScheduledAlert, type CoachAlert } from './domain/alerts';
 import { recommendVision, WARD_SPOTS, spotById, type SpotTag, type VisionRecommendation, type WardSpot } from './domain/vision';
@@ -11,19 +11,22 @@ import {
   prettyHero, prettyPhase, subscribeGsi,
 } from './gsi/live';
 import {
-  EDIT_HOTKEY_LABEL, applyOverlayWindow, emitEditMode, emitRoleManual,
-  listenOverlayEvents, onOverlayMoved, overlayIsVisible, registerEditHotkey,
+  EDIT_HOTKEY_LABEL, applyOverlayWindow, currentOverlayPosition,
+  emitEditMode, emitRoleManual, listenOverlayEvents, nudgeOverlayWindow,
+  onOverlayMoved, overlayIsVisible, registerEditHotkey,
   setOverlayVisible, startOverlayDrag,
 } from './overlay';
+import { isDragBlockedTarget } from './drag';
 import {
   EDIT_KEY, PRESET_LABELS, ROLE_SYNC_KEY, SETTINGS_KEY, loadEditMode,
   loadSettings, parseRoleSync, parseSettings, saveEditMode, saveRoleSync,
   saveSettings, type OverlayPreset, type OverlaySettings,
 } from './overlaySettings';
 import {
-  MINIMAP_HOTKEY_LABEL, applyMinimapWindow, emitMinimapEdit,
-  listenMinimapEvents, minimapIsVisible, onMinimapMoved,
-  registerMinimapHotkey, setMinimapVisible, startMinimapDrag,
+  MINIMAP_HOTKEY_LABEL, applyMinimapWindow, currentMinimapPosition,
+  emitMinimapEdit, listenMinimapEvents, minimapIsVisible,
+  nudgeMinimapWindow, onMinimapMoved, registerMinimapHotkey,
+  setMinimapVisible, startMinimapDrag,
 } from './minimap';
 import {
   MINIMAP_EDIT_KEY, MINIMAP_SETTINGS_KEY, MINIMAP_SIZE_PRESETS,
@@ -135,6 +138,30 @@ function MapSvg(props: {
   );
 }
 
+/** Marca central de agarre en modo edición: el punto evidente para arrastrar. */
+function DragGrip() {
+  return (
+    <div className="drag-grip" aria-hidden="true" title="Arrastra desde aquí o desde cualquier fondo">
+      <span>✋</span>
+    </div>
+  );
+}
+
+const DRAG_HINT = '✋ Arrastra desde el centro o cualquier fondo · Flechas: 1px (Shift: 10px)';
+
+/**
+ * En edición se arrastra desde cualquier fondo; los controles
+ * (botones, sliders) reciben su clic y no arrastran.
+ */
+function dragFromBackground(
+  e: ReactMouseEvent,
+  start: () => Promise<void>,
+): void {
+  if (e.button !== 0 || isDragBlockedTarget(e.target)) return;
+  e.preventDefault();
+  void start();
+}
+
 /**
  * Marcadores del minimapa superpuesto: SOLO destino, ward recomendado,
  * alternativa y guía, sobre fondo transparente (en el mock, sobre el
@@ -174,6 +201,7 @@ function MinimapMarkers(props: {
         }}>
         ⭐ ward
       </div>
+      {editMode && <DragGrip />}
       {editMode && <div className="mm-frame-note">Alinea este marco con el minimapa de Dota</div>}
     </div>
   );
@@ -184,17 +212,13 @@ function MinimapEditor(props: {
   settings: MinimapSettings;
   onSettings: (patch: Partial<MinimapSettings>) => void;
   onDone?: () => void;
-  draggable?: boolean;
+  /** Sobre el propio cuadrado en calibración: controles compactos. */
+  compact?: boolean;
 }) {
-  const { settings, onSettings, onDone, draggable } = props;
+  const { settings, onSettings, onDone, compact } = props;
   return (
-    <div className="ov-editor mm-editor">
-      {draggable && (
-        <div className="ov-drag" title="Arrastra para alinear sobre el minimapa de Dota"
-          onMouseDown={(e) => { e.preventDefault(); void startMinimapDrag(); }}>
-          ✋ Arrastra aquí para alinear con el minimapa
-        </div>
-      )}
+    <div className={`ov-editor mm-editor${compact ? ' compact' : ''}`}>
+      <p className="drag-hint">{DRAG_HINT}</p>
       <label className="ov-label">Tamaño del minimapa · {settings.size}px</label>
       <div className="ov-row">
         <div className="seg ov-seg">
@@ -235,20 +259,11 @@ function OverlayEditor(props: {
   onSettings: (patch: Partial<OverlaySettings>) => void;
   onRole: (r: Role) => void;
   onDone?: () => void;
-  draggable?: boolean;
 }) {
-  const { settings, role, onSettings, onRole, onDone, draggable } = props;
+  const { settings, role, onSettings, onRole, onDone } = props;
   return (
     <div className="ov-editor">
-      {draggable && (
-        <div
-          className="ov-drag"
-          title="Arrastra para mover el overlay"
-          onMouseDown={(e) => { e.preventDefault(); void startOverlayDrag(); }}
-        >
-          ✋ Arrastra aquí para mover
-        </div>
-      )}
+      <p className="drag-hint">{DRAG_HINT}</p>
       <label className="ov-label">Tu posición</label>
       <div className="seg ov-seg">
         {ROLES.map((r) => (
@@ -328,6 +343,10 @@ export default function App() {
   const [mmInteractAt, setMmInteractAt] = useState(Date.now());
   const mmEditRef = useRef(mmEdit);
   mmEditRef.current = mmEdit;
+  const mmSettingsRef = useRef(mmSettings);
+  mmSettingsRef.current = mmSettings;
+  const prevOvEditRef = useRef(false);
+  const prevMmEditRef = useRef(false);
   const [mapTagFilter, setMapTagFilter] = useState<SpotTag | 'all'>('all');
   const [mapSideFilter, setMapSideFilter] = useState<'all' | 'radiant' | 'dire' | 'neutral'>('all');
   const gsiRef = useRef<NormalizedState | null>(null);
@@ -508,11 +527,25 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // La ventana overlay aplica tamaño/posición/click-through al cambiar ajustes.
+  // La ventana overlay aplica tamaño/posición/click-through al cambiar
+  // ajustes. Al entrar en edición se desplaza hacia adentro si quedó al
+  // borde; al salir (Listo, atajo o auto-apagado) se guarda la posición
+  // final donde quedó, no la de antes de editar.
   useEffect(() => {
     if (!overlayOnly) return;
-    const id = setTimeout(() => {
-      void applyOverlayWindow(ovSettings, ovEdit);
+    const enteredEdit = ovEdit && !prevOvEditRef.current;
+    const exitedEdit = !ovEdit && prevOvEditRef.current;
+    prevOvEditRef.current = ovEdit;
+    const id = setTimeout(async () => {
+      let settings = ovSettings;
+      if (exitedEdit && settings.preset === 'free') {
+        const pos = await currentOverlayPosition();
+        if (pos) {
+          settings = saveSettings({ ...settings, freePos: pos });
+          setOvSettings(settings);
+        }
+      }
+      void applyOverlayWindow(settings, ovEdit, { enteredEdit });
     }, 50);
     return () => clearTimeout(id);
   }, [overlayOnly, ovSettings, ovEdit]);
@@ -540,11 +573,25 @@ export default function App() {
     };
   }, [overlayOnly]);
 
-  // La ventana minimapa aplica tamaño/posición/click-through al cambiar ajustes.
+  // La ventana minimapa aplica tamaño/posición/click-through al cambiar
+  // ajustes, con el mismo trato de bordes que el overlay: al calibrar se
+  // desplaza hacia adentro si hace falta y al terminar se guarda la
+  // posición final alineada.
   useEffect(() => {
     if (!minimapOnly) return;
-    const id = setTimeout(() => {
-      void applyMinimapWindow(mmSettings, mmEdit);
+    const enteredEdit = mmEdit && !prevMmEditRef.current;
+    const exitedEdit = !mmEdit && prevMmEditRef.current;
+    prevMmEditRef.current = mmEdit;
+    const id = setTimeout(async () => {
+      let settings = mmSettings;
+      if (exitedEdit && settings.freePos) {
+        const pos = await currentMinimapPosition();
+        if (pos) {
+          settings = saveMinimapSettings({ ...settings, freePos: pos });
+          setMmSettings(settings);
+        }
+      }
+      void applyMinimapWindow(settings, mmEdit, { enteredEdit });
     }, 50);
     return () => clearTimeout(id);
   }, [minimapOnly, mmSettings, mmEdit]);
@@ -579,6 +626,40 @@ export default function App() {
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minimapOnly, mmEdit, mmInteractAt]);
+
+  // Flechas del teclado en edición/calibración: ajuste fino de 1px
+  // (Shift = 10px), ideal para alinear el minimapa sin pelear con el ratón.
+  useEffect(() => {
+    if (!overlayOnly || !ovEdit) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element
+        && e.target.closest('input, select, textarea')) return;
+      void nudgeOverlayWindow(ovSettingsRef.current, e.key, e.shiftKey)
+        .then((pos) => {
+          if (!pos) return;
+          setOvInteractAt(Date.now());
+          setOvSettings((prev) => saveSettings({ ...prev, preset: 'free', freePos: pos }));
+        });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [overlayOnly, ovEdit]);
+
+  useEffect(() => {
+    if (!minimapOnly || !mmEdit) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element
+        && e.target.closest('input, select, textarea')) return;
+      void nudgeMinimapWindow(mmSettingsRef.current, e.key, e.shiftKey)
+        .then((pos) => {
+          if (!pos) return;
+          setMmInteractAt(Date.now());
+          setMmSettings((prev) => saveMinimapSettings({ ...prev, freePos: pos }));
+        });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [minimapOnly, mmEdit]);
 
   // Seguridad: el modo edición se apaga solo tras 90s sin tocarlo, para
   // que el overlay nunca quede robando clics en plena partida.
@@ -669,20 +750,20 @@ export default function App() {
 
   if (minimapOnly) {
     return (
-      <div className="mm-window" onPointerDown={() => setMmInteractAt(Date.now())}>
+      <div
+        className={`mm-window${mmEdit ? ' calibrating' : ''}`}
+        style={{ width: Math.max(mmSettings.size, mmEdit ? 300 : mmSettings.size), height: mmSettings.size }}
+        onPointerDown={() => setMmInteractAt(Date.now())}
+        onMouseDown={mmEdit ? (e) => dragFromBackground(e, startMinimapDrag) : undefined}
+      >
         <div style={{ width: mmSettings.size, height: mmSettings.size }}>
           <MinimapMarkers vision={vision} destination={destination} origin={origin}
             opacity={mmSettings.opacity} editMode={mmEdit} />
         </div>
         {mmEdit && (
-          <div className="mm-calibration" style={{ width: Math.max(mmSettings.size, 300) }}>
-            <p className="mm-cal-title">🗺️ Calibrar minimapa superpuesto</p>
-            <p className="muted">
-              Arrastra y ajusta el tamaño hasta que el marco coincida con el
-              minimapa de Dota. Los marcadores quedan donde la voz te manda.
-            </p>
+          <div className="mm-calibration">
             <MinimapEditor settings={mmSettings} onSettings={updateMmSettings}
-              onDone={() => setMmEditAll(false)} draggable />
+              onDone={() => setMmEditAll(false)} compact />
           </div>
         )}
       </div>
@@ -699,7 +780,9 @@ export default function App() {
           zoom: ovSettings.scale,
         } as CSSProperties}
         onPointerDown={() => setOvInteractAt(Date.now())}
+        onMouseDown={ovEdit ? (e) => dragFromBackground(e, startOverlayDrag) : undefined}
       >
+        {ovEdit && <DragGrip />}
         <div className="ov-head">
           <span className={`dot ${gsiConnected ? 'on' : 'wait'}`} /> Coach {formatClock(clock)}
           <span className="ov-role">{role.replace('pos', 'Pos ')}</span>
@@ -724,7 +807,6 @@ export default function App() {
             onSettings={updateOvSettings}
             onRole={pickRole}
             onDone={() => setEditModeAll(false)}
-            draggable
           />
         ) : (
           <div className="ov-hint">✏️ {EDIT_HOTKEY_LABEL} para editar posición, tamaño y rol</div>
@@ -992,12 +1074,15 @@ export default function App() {
               <div className="ov-ward">🎯 Ve a: {destination.icon} {destination.label}{destination.inSeconds > 0 ? ` · ${formatClock(destination.inSeconds)}` : ' · ¡ahora!'}</div>
               <div className="ov-ward">👁️ Ward: {vision.spot.name}</div>
               <div className="ov-hint">✏️ {EDIT_HOTKEY_LABEL} para editar posición, tamaño y rol</div>
+              {ovEdit && <DragGrip />}
             </div>
             <span className="game-note">Dota en ventana sin bordes · overlay click-through: tus clics pasan al juego</span>
           </div>
           <p className="muted">
             Personalízalo aquí o en el propio overlay con <strong>✏️ Editar overlay</strong> /{' '}
-            <strong>{EDIT_HOTKEY_LABEL}</strong>: en edición puedes arrastrarlo, cambiar
+            <strong>{EDIT_HOTKEY_LABEL}</strong>: en edición lo arrastras desde el
+            ✋ central o desde cualquier fondo (puede pegarse a los bordes, el
+            agarre nunca se pierde), ajustas con las flechas de a 1px y cambias
             tamaño, opacidad, esquina y tu posición (Pos 1-5). Al terminar vuelve a
             click-through; si lo olvidas en edición, se apaga solo a los 90s.
           </p>
@@ -1014,8 +1099,10 @@ export default function App() {
             —destino de la voz con cuenta atrás, ⭐ ward recomendado, ○ alternativa
             y guía punteada— sin tapar el minimapa del juego. Calíbralo una vez
             con <strong>🗺️ Calibrar minimapa</strong> o <strong>{MINIMAP_HOTKEY_LABEL}</strong>:
-            arrástralo y ajusta el tamaño hasta alinear el marco con tu minimapa.
-            En modo normal es click-through.
+            arrástralo desde el ✋ central o cualquier fondo y ajusta el tamaño
+            (flechas para el ajuste fino de 1px) hasta alinear el marco con tu
+            minimapa, aunque quede pegado a la esquina. En modo normal es
+            click-through.
           </p>
           <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.size }}>
             <MinimapMarkers vision={vision} destination={destination} origin={origin}

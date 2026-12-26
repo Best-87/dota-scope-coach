@@ -69,21 +69,22 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(parseMinimapSettings(null).visible).toBe(true);
   });
 
-  it('ventana cuadrada y crece solo en calibración', () => {
+  it('ventana cuadrada; en calibración no crece (el marco es la ventana)', () => {
     const s = clampMinimapSettings({ size: 280 });
     expect(minimapWindowSize(s, false)).toEqual({ width: 280, height: 280 });
     const edit = minimapWindowSize(s, true);
     expect(edit.width).toBe(300);
-    expect(edit.height).toBe(280 + 248);
+    expect(edit.height).toBe(280);
   });
 
-  it('posición por defecto abajo-izquierda y libre validada en monitor', () => {
+  it('posición por defecto abajo-izquierda y libre con agarre siempre visible', () => {
     const s = clampMinimapSettings({ size: 280 });
     expect(minimapDefaultPosition(monitor, s)).toEqual({ x: 8, y: 1080 - 280 - 8 });
-    expect(minimapPosition(monitor, s, false)).toEqual({ x: 8, y: 792 });
+    expect(minimapPosition(monitor, s)).toEqual({ x: 8, y: 792 });
     const free = clampMinimapSettings({ size: 280, freePos: { x: 5000, y: -40 } });
-    expect(minimapPosition(monitor, free, false)).toEqual({ x: 1920 - 280, y: 0 });
+    // Puede salir en parte por el borde, pero el agarre central queda dentro.
+    expect(minimapPosition(monitor, free)).toEqual({ x: 1920 - 28 - 140, y: -40 });
     const kept = clampMinimapSettings({ size: 340, freePos: { x: 12, y: 700 } });
-    expect(minimapPosition(monitor, kept, false)).toEqual({ x: 12, y: 700 });
+    expect(minimapPosition(monitor, kept)).toEqual({ x: 12, y: 700 });
   });
 });

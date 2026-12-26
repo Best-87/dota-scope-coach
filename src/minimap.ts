@@ -4,8 +4,13 @@
 import { isTauriRuntime } from './gsi/live';
 import type { Rect } from './overlaySettings';
 import {
-  minimapPosition, minimapWindowSize, type MinimapSettings,
+  minimapGrip, minimapPosition, minimapWindowSize, type MinimapSettings,
 } from './minimapSettings';
+import {
+  clampGripReachable, gripReachable, nudgeIntoView, nudgePosition,
+  type Point,
+} from './drag';
+import type { ApplyWindowOptions } from './overlay';
 
 export const MINIMAP_EDIT_EVENT = 'minimap-edit-mode';
 export const MINIMAP_HOTKEY = 'CommandOrControl+Shift+M';
@@ -63,14 +68,51 @@ export async function setMinimapVisible(
 let programmaticMoveAt = 0;
 const wasProgrammaticMove = () => Date.now() - programmaticMoveAt < 600;
 
+async function monitorRect(): Promise<Rect | null> {
+  try {
+    const { currentMonitor, primaryMonitor } = await import('@tauri-apps/api/window');
+    const monitor = (await currentMonitor().catch(() => null))
+      ?? (await primaryMonitor().catch(() => null));
+    if (!monitor) return null;
+    const sf = monitor.scaleFactor || 1;
+    return {
+      x: monitor.position.x / sf,
+      y: monitor.position.y / sf,
+      width: monitor.size.width / sf,
+      height: monitor.size.height / sf,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function logicalPosition(win: {
+  outerPosition: () => Promise<{ x: number; y: number }>;
+  scaleFactor: () => Promise<number>;
+}): Promise<Point | null> {
+  try {
+    const [pos, sf] = await Promise.all([
+      win.outerPosition(),
+      win.scaleFactor().catch(() => 1),
+    ]);
+    return { x: Math.round(pos.x / (sf || 1)), y: Math.round(pos.y / (sf || 1)) };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Aplica ajustes a la ventana minimapa: tamaño cuadrado (crece en
- * calibración), posición calibrada o abajo-izquierda validada dentro del
- * monitor, y click-through salvo en calibración.
+ * Aplica ajustes a la ventana minimapa: tamaño del cuadrado (el marco es
+ * la ventana, también en calibración), posición calibrada o
+ * abajo-izquierda, y click-through salvo en calibración. Puede pegarse a
+ * los bordes, pero el agarre central (✋) siempre queda en pantalla; al
+ * entrar a calibrar se desplaza hacia adentro lo justo para verla entera
+ * y mientras se calibra manda el arrastre, no el clamp.
  */
 export async function applyMinimapWindow(
   settings: MinimapSettings,
   editMode: boolean,
+  opts: ApplyWindowOptions = {},
 ): Promise<boolean> {
   const win = await minimapWindow();
   if (!win) return false;
@@ -79,20 +121,24 @@ export async function applyMinimapWindow(
     const size = minimapWindowSize(settings, editMode);
     await win.setSize(new LogicalSize(size.width, size.height));
 
-    const { currentMonitor, primaryMonitor } = await import('@tauri-apps/api/window');
-    const monitor = (await currentMonitor().catch(() => null))
-      ?? (await primaryMonitor().catch(() => null));
-    if (monitor) {
-      const sf = monitor.scaleFactor || 1;
-      const rect: Rect = {
-        x: monitor.position.x / sf,
-        y: monitor.position.y / sf,
-        width: monitor.size.width / sf,
-        height: monitor.size.height / sf,
-      };
-      const pos = minimapPosition(rect, settings, editMode);
-      programmaticMoveAt = Date.now();
-      await win.setPosition(new LogicalPosition(pos.x, pos.y));
+    const rect = await monitorRect();
+    if (rect) {
+      const grip = minimapGrip(settings);
+      let pos: Point | null = null;
+      if (editMode && settings.freePos && !opts.enteredEdit) {
+        const current = await logicalPosition(win);
+        if (!current || !gripReachable(current, rect, grip)) {
+          pos = clampGripReachable(current ?? settings.freePos, rect, grip);
+        }
+      } else if (opts.enteredEdit) {
+        pos = nudgeIntoView(minimapPosition(rect, settings), rect, size);
+      } else {
+        pos = minimapPosition(rect, settings);
+      }
+      if (pos) {
+        programmaticMoveAt = Date.now();
+        await win.setPosition(new LogicalPosition(pos.x, pos.y));
+      }
     }
     await win.setIgnoreCursorEvents(!editMode);
     await win.setAlwaysOnTop(true);
@@ -104,7 +150,40 @@ export async function applyMinimapWindow(
   }
 }
 
-/** Empieza a arrastrar la ventana actual (asa de calibración). */
+/**
+ * Mueve el minimapa con las flechas del teclado (1px, Shift = 10px) en
+ * calibración: ajuste fino para alinear con el minimapa de Dota.
+ * Devuelve la posición nueva para guardarla, o null.
+ */
+export async function nudgeMinimapWindow(
+  settings: MinimapSettings,
+  key: string,
+  shift: boolean,
+): Promise<Point | null> {
+  const win = await minimapWindow();
+  if (!win) return null;
+  try {
+    const rect = await monitorRect();
+    const current = await logicalPosition(win);
+    if (!rect || !current) return null;
+    const next = nudgePosition(current, key, shift, rect, minimapGrip(settings));
+    if (!next) return null;
+    const { LogicalPosition } = await import('@tauri-apps/api/dpi');
+    programmaticMoveAt = Date.now();
+    await win.setPosition(new LogicalPosition(next.x, next.y));
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+/** Posición lógica actual de la ventana, o null fuera de Tauri. */
+export async function currentMinimapPosition(): Promise<Point | null> {
+  const win = await minimapWindow();
+  return win ? logicalPosition(win) : null;
+}
+
+/** Empieza a arrastrar la ventana actual (desde cualquier fondo en calibración). */
 export async function startMinimapDrag(): Promise<void> {
   const win = await currentWindow();
   try {

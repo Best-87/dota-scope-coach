@@ -1,6 +1,7 @@
 // Ajustes del minimapa superpuesto (ventana transparente sobre el minimapa
 // de Dota), compartidos entre ventanas vía localStorage. Lógica pura.
-import { clampToMonitor, type Rect } from './overlaySettings';
+import type { Rect } from './overlaySettings';
+import { clampGripReachable } from './drag';
 
 export interface MinimapSettings {
   /** Lado del cuadrado de marcadores en px lógicos: 180…420. */
@@ -21,7 +22,6 @@ export const DEFAULT_MINIMAP_SETTINGS: MinimapSettings = {
 
 export const MINIMAP_SIZE_MIN = 180;
 export const MINIMAP_SIZE_MAX = 420;
-export const MINIMAP_EDIT_EXTRA_HEIGHT = 248;
 export const MINIMAP_MARGIN = 8;
 
 export const MINIMAP_SETTINGS_KEY = 'dotascope-coach:minimap-settings';
@@ -94,7 +94,13 @@ export function saveMinimapEdit(edit: boolean): void {
   } catch { /* sin storage */ }
 }
 
-/** Tamaño lógico de la ventana: cuadrado; en calibración crece hacia abajo. */
+/**
+ * Tamaño lógico de la ventana: el cuadrado de marcadores y nada más,
+ * también en calibración (los controles van sobre el propio cuadrado).
+ * Antes la ventana crecía hacia abajo en calibración y, pegada al borde
+ * inferior, el marco se desplazaba hacia arriba: al pulsar Listo el
+ * minimapa quedaba desalineado. Ahora el marco ES la ventana.
+ */
 export function minimapWindowSize(
   settings: MinimapSettings,
   editMode: boolean,
@@ -102,14 +108,19 @@ export function minimapWindowSize(
   const size = clampMinimapSettings(settings).size;
   return {
     width: Math.max(size, editMode ? 300 : size),
-    height: editMode ? size + MINIMAP_EDIT_EXTRA_HEIGHT : size,
+    height: size,
   };
+}
+
+/** Centro de agarre: el centro del cuadrado de marcadores. */
+export function minimapGrip(settings: MinimapSettings): { x: number; y: number } {
+  const size = clampMinimapSettings(settings).size;
+  return { x: Math.round(size / 2), y: Math.round(size / 2) };
 }
 
 /**
  * Posición por defecto: esquina inferior izquierda, donde Dota pone su
- * minimapa. En calibración la ventana crece hacia abajo, así que se ancla
- * por el cuadrado de marcadores (arriba de la ventana), no por la ventana.
+ * minimapa.
  */
 export function minimapDefaultPosition(
   monitor: Rect,
@@ -122,13 +133,15 @@ export function minimapDefaultPosition(
   };
 }
 
-/** Posición final validada dentro del monitor (libre o por defecto). */
+/**
+ * Posición final (libre o por defecto). Puede pegarse a los bordes e
+ * incluso salir en parte, pero el centro de agarre (✋) siempre queda
+ * dentro de la pantalla para poder recuperarla.
+ */
 export function minimapPosition(
   monitor: Rect,
   settings: MinimapSettings,
-  editMode: boolean,
 ): { x: number; y: number } {
-  const win = minimapWindowSize(settings, editMode);
   const wanted = settings.freePos ?? minimapDefaultPosition(monitor, settings);
-  return clampToMonitor(wanted, monitor, win);
+  return clampGripReachable(wanted, monitor, minimapGrip(settings));
 }
