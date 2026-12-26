@@ -18,8 +18,7 @@
     "core:event:allow-emit",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
-    "global-shortcut:allow-is-registered",
-    "core:window:allow-on-focus-changed"
+    "global-shortcut:allow-is-registered"
   ],
   "windows": [
     "main",
