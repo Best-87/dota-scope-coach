@@ -3,6 +3,11 @@ import { formatClock, nextEvents, type Faction, type Role } from './domain/timer
 import { alertsInWindow, estimateRisk, nextScheduledAlert, type CoachAlert } from './domain/alerts';
 import { recommendVision } from './domain/vision';
 import { speakSpanish } from './voice';
+import type { NormalizedState } from './gsi/normalize';
+import {
+  GSI_TEST_TOKEN, deriveLiveUpdate, isNewMatchClock,
+  prettyHero, prettyPhase, subscribeGsi,
+} from './gsi/live';
 
 const JUMPS = [0, 120, 240, 315, 360, 420, 900];
 const SCENARIOS = [
@@ -22,8 +27,49 @@ export default function App() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [feed, setFeed] = useState<CoachAlert[]>([]);
   const [wardExpiresAt, setWardExpiresAt] = useState<number | null>(null);
+  const [gsi, setGsi] = useState<NormalizedState | null>(null);
+  const [gsiConnected, setGsiConnected] = useState(false);
   const fired = useRef<Set<string>>(new Set());
   const prevClock = useRef(clock);
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
+  const staleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const overlayOnly = typeof window !== 'undefined' && window.location.hash === '#overlay';
+
+  // GSI en vivo: el backend Tauri emite 'gsi-payload' a TODAS las ventanas
+  // (principal y overlay). En preview/navegador subscribeGsi es un no-op.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    subscribeGsi((state) => {
+      const update = deriveLiveUpdate(state);
+      setGsi(state);
+      setGsiConnected(true);
+      setMode('gsi');
+      setPlaying(false);
+      if (update.faction) setFaction(update.faction);
+      if (update.clockSeconds != null) {
+        if (isNewMatchClock(clockRef.current, update.clockSeconds)) {
+          // Partida nueva: avisos y feed desde cero.
+          fired.current = new Set();
+          setFeed([]);
+          setWardExpiresAt(null);
+          prevClock.current = update.clockSeconds;
+        }
+        setClock(update.clockSeconds);
+      }
+      if (staleTimer.current) clearTimeout(staleTimer.current);
+      staleTimer.current = setTimeout(() => setGsiConnected(false), 20000);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      if (staleTimer.current) clearTimeout(staleTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!playing || mode !== 'simulador') return;
@@ -38,10 +84,15 @@ export default function App() {
     const fresh = alertsInWindow(from, clock, role).filter((a) => !fired.current.has(a.id));
     if (!fresh.length) return;
     fresh.forEach((a) => fired.current.add(a.id));
+    // Salto grande (reconexión GSI / pausa larga): no leer avisos vencidos.
+    if (clock - from > 15) return;
     setFeed((f) => [...fresh.reverse(), ...f].slice(0, 12));
     const top = [...fresh].sort((a, b) => b.priority - a.priority)[0];
-    speakSpanish(top.voice, voiceOn, top.priority);
-  }, [clock, role, voiceOn]);
+    // Solo la ventana principal habla; el overlay muestra sin duplicar voz.
+    if (!overlayOnly && top.expiresAt >= clock) {
+      speakSpanish(top.voice, voiceOn, top.priority);
+    }
+  }, [clock, role, voiceOn, overlayOnly]);
 
   const jump = (at: number, nextRole?: Role) => {
     if (nextRole) setRole(nextRole);
@@ -59,15 +110,17 @@ export default function App() {
   const nextAlert = useMemo(() => nextScheduledAlert(clock, role), [clock, role]);
   const mainAlert = feed[0] ?? nextAlert;
   const wardLeft = wardExpiresAt != null ? wardExpiresAt - clock : null;
-  const overlayOnly = typeof window !== 'undefined' && window.location.hash === '#overlay';
+  const heroLabel = prettyHero(gsi?.heroName ?? null);
+  const phaseLabel = prettyPhase(gsi?.phase ?? null);
 
   if (overlayOnly) {
     return (
       <div className="overlay overlay-only">
         <div className="ov-head">
-          <span className="dot on" /> Coach
+          <span className={`dot ${gsiConnected ? 'on' : 'wait'}`} /> Coach {formatClock(clock)}
           <span className={`risk ${risk.level}`}>Riesgo {risk.level}</span>
         </div>
+        {!gsiConnected && <div className="ov-alert">🛰️ Esperando GSI… entra a una partida custom.</div>}
         {events[0] && (
           <div className="ov-next">{events[0].icon} {events[0].label} <strong>{formatClock(events[0].inSeconds)}</strong></div>
         )}
@@ -86,11 +139,15 @@ export default function App() {
       <header className="topbar">
         <div>
           <h1>⚔️ DotaScope <span>Coach</span></h1>
-          <p>Fase 0 · Simulador — sin tocar tu Dota todavía</p>
+          <p>Fase 0 · Simulador + GSI en vivo (prueba en partida custom)</p>
         </div>
         <div className="status">
-          <span className={`dot ${mode === 'simulador' ? 'on' : 'wait'}`} />
-          {mode === 'simulador' ? 'Simulador activo' : 'Esperando GSI (stub)'}
+          <span className={`dot ${mode === 'simulador' || gsiConnected ? 'on' : 'wait'}`} />
+          {mode === 'simulador'
+            ? 'Simulador activo'
+            : gsiConnected
+              ? `GSI conectado${heroLabel ? ` · ${heroLabel}` : ''} · ${formatClock(clock)}`
+              : 'Esperando GSI…'}
         </div>
       </header>
 
@@ -125,29 +182,49 @@ export default function App() {
         </div>
       </section>
 
-      {mode === 'gsi' && (
-        <div className="banner">🛰️ Modo GSI real: en esta Fase 0 el receptor local existe como script (<code>npm run gsi</code>) y en el esqueleto Tauri. La conexión con tu partida se prueba en Windows, en la siguiente etapa.</div>
+      {mode === 'gsi' && !gsiConnected && (
+        <div className="banner">
+          🛰️ <strong>Esperando GSI</strong> en <code>127.0.0.1:3001</code>. Para la prueba:
+          copia <code>gamestate_integration_dotascope_coach.cfg</code> a{' '}
+          <code>…\dota 2 beta\game\dota\cfg\gamestate_integration\</code> con token{' '}
+          <code>{GSI_TEST_TOKEN}</code>, añade <code>-gamestateintegration</code> en las
+          opciones de lanzamiento de Steam, usa <strong>ventana sin bordes</strong> y entra a
+          una partida <strong>custom</strong>. Al llegar el primer dato, el coach se conecta solo.
+        </div>
+      )}
+      {mode === 'gsi' && gsiConnected && gsi && (
+        <div className="banner">
+          ✅ <strong>GSI conectado</strong>
+          {heroLabel && <> · {heroLabel}{gsi.heroLevel != null && ` nivel ${gsi.heroLevel}`}</>}
+          <> · {faction === 'radiant' ? '🟢 Radiant' : '🔴 Dire'}</>
+          {phaseLabel && <> · {phaseLabel}</>}
+          {gsi.gold != null && <> · {gsi.gold} de oro</>}
+          {(gsi.observerWards != null || gsi.sentryWards != null) && (
+            <> · 👁️ {gsi.observerWards ?? 0} Observer / {gsi.sentryWards ?? 0} Sentry encima</>
+          )}
+          <>. Reloj, timers y avisos siguen tu partida real.</>
+        </div>
       )}
 
       <main className="grid">
         <section className="card simulator">
-          <h2>⏱️ Simulador de partida</h2>
+          <h2>{mode === 'gsi' ? '⏱️ Partida en vivo (GSI)' : '⏱️ Simulador de partida'}</h2>
           <div className="clock">{formatClock(clock)}</div>
           <div className="row">
             <button className="primary" onClick={() => setPlaying((p) => !p)} disabled={mode !== 'simulador'}>
               {playing ? '⏸ Pausar' : '▶ Jugar'}
             </button>
             {[1, 5, 20].map((s) => (
-              <button key={s} className={speed === s ? 'active chip' : 'chip'} onClick={() => setSpeed(s)}>{s}x</button>
+              <button key={s} className={speed === s ? 'active chip' : 'chip'} disabled={mode !== 'simulador'} onClick={() => setSpeed(s)}>{s}x</button>
             ))}
           </div>
           <label className="sub">Saltar a…</label>
           <div className="row wrap">
-            {JUMPS.map((j) => <button key={j} className="chip" onClick={() => jump(j)}>{formatClock(j)}</button>)}
+            {JUMPS.map((j) => <button key={j} className="chip" disabled={mode !== 'simulador'} onClick={() => jump(j)}>{formatClock(j)}</button>)}
           </div>
           <label className="sub">Escenarios</label>
           <div className="row wrap">
-            {SCENARIOS.map((s) => <button key={s.label} className="chip" onClick={() => jump(s.at, s.role)}>{s.label}</button>)}
+            {SCENARIOS.map((s) => <button key={s.label} className="chip" disabled={mode !== 'simulador'} onClick={() => jump(s.at, s.role)}>{s.label}</button>)}
           </div>
 
           <h3>Próximos eventos</h3>
@@ -220,7 +297,7 @@ export default function App() {
         <section className="card feed">
           <h2>📣 Avisos del coach</h2>
           {nextAlert && <p className="muted">Siguiente aviso programado: <strong>{nextAlert.title}</strong> a las {formatClock(nextAlert.at)}</p>}
-          {feed.length === 0 && <p className="muted">Dale a ▶ Jugar (prueba el escenario Pos 4 a 5:15) y los avisos aparecerán aquí y por voz.</p>}
+          {feed.length === 0 && <p className="muted">{mode === 'gsi' ? 'Los avisos de tu partida aparecerán aquí y por voz.' : 'Dale a ▶ Jugar (prueba el escenario Pos 4 a 5:15) y los avisos aparecerán aquí y por voz.'}</p>}
           <ul>
             {feed.map((a) => (
               <li key={a.id} className={`p${a.priority}`}>

@@ -5,7 +5,8 @@ Coach en tiempo real para Dota 2 (overlay + voz en español) usando solo
 marcadores manuales. Sin lectura de memoria, sin inyección, sin
 automatización, sin información oculta.
 
-Esta Fase 0 es **simulador primero**: todo se prueba sin tocar Dota ni Steam.
+Esta Fase 0 es **simulador primero**, con el **GSI en vivo ya cableado**
+para la prueba guiada en partida custom en Windows.
 
 ## Qué funciona hoy
 
@@ -26,9 +27,15 @@ Esta Fase 0 es **simulador primero**: todo se prueba sin tocar Dota ni Steam.
   rol. Botón **“Ward puesto”** con cuenta atrás de expiración Observer 6:00.
 - **Overlay mock** tal como se vería en partida: próximo evento, 3 timers,
   alerta principal, indicador de riesgo estimado y estado de conexión.
-- **Capa GSI**: normalizador tolerante (`src/gsi/normalize.ts`) + fixture +
-  receptor local Node (`scripts/gsi-receiver.mjs`) en `127.0.0.1` con
-  chequeo de token, probado con curl.
+- **GSI en vivo**: normalizador tolerante (`src/gsi/normalize.ts`) +
+  cableado (`src/gsi/live.ts`): la app Tauri escucha en `127.0.0.1:3001`,
+  emite `gsi-payload` a la ventana principal y al overlay, y al primer
+  dato la UI pasa sola a modo GSI: reloj real (incluido pregame negativo),
+  facción automática, héroe/nivel/oro/fase/wards encima, timers y avisos
+  con voz desde el reloj real (dedup por id, sin leer avisos vencidos tras
+  una reconexión, voz solo en la ventana principal). En navegador/preview
+  la suscripción es no-op y el simulador queda intacto. Receptor Node
+  (`scripts/gsi-receiver.mjs`) para probar sin Dota, con token.
 - **Esqueleto Tauri 2** (`src-tauri/`): ventana principal + overlay
   transparente always-on-top click-through, listener GSI en Rust que emite
   el payload al frontend. Workflow de GitHub Actions (`windows.yml`) que compila el
@@ -55,19 +62,24 @@ curl -X POST http://127.0.0.1:3001/ -H 'content-type: application/json' \
   --data @tests/fixtures/gsi-playing.json
 ```
 
-## Windows: pasos siguientes (Fase 1)
+## Windows: prueba GSI guiada (partida custom)
 
 1. Descargar el artefacto `dotascope-coach-windows` desde GitHub Actions
    (pestaña Actions → última corrida verde → Artifacts) e instalar el
    `.exe` NSIS (instalación por usuario, sin admin) o el `.msi`.
-2. En la PC del usuario: instalar la app, que detecte Steam/Dota y copie
-   `config/gamestate_integration_dotascope_coach.cfg` a
-   `...\dota 2 beta\game\dota\cfg\gamestate_integration\` con token propio.
-3. Añadir `-gamestateintegration` en opciones de lanzamiento de Steam y
-   jugar en **ventana sin bordes**.
-4. Capturar un payload GSI real en partida custom, fijar el contrato con
-   fixtures reales (en especial: cargas de wards combinadas y posición
-   propia) y validar overlay click-through + FPS.
+2. Copiar `config/gamestate_integration_dotascope_coach.cfg` a
+   `...\steamapps\common\dota 2 beta\game\dota\cfg\gamestate_integration\`
+   (crear la carpeta `gamestate_integration` si no existe). Para esta
+   prueba el token ya viene como `TOKEN_DE_PRUEBA`, el mismo que espera la
+   app; en Fase 1 será un token generado por instalación.
+3. Añadir `-gamestateintegration` en opciones de lanzamiento de Steam
+   (Dota 2 → Propiedades → Opciones de lanzamiento) y jugar en
+   **ventana sin bordes**.
+4. Abrir DotaScope Coach, entrar a una partida **custom** (no ranked
+   todavía): al primer dato GSI el estado pasa a «GSI conectado» con tu
+   héroe y reloj, y el overlay sigue la partida. Validar overlay
+   click-through, FPS, voz y campos reales (en especial cargas de wards
+   combinadas) antes de usarlo en partidas reales.
 
 ## Límites conocidos / stubs honestos
 
@@ -77,8 +89,9 @@ curl -X POST http://127.0.0.1:3001/ -H 'content-type: application/json' \
 - **Tauri compilado en CI Windows**, no en Linux: el instalador sale del
   workflow; el comportamiento del overlay en una PC real aún se valida en
   la prueba guiada.
-- El modo “GSI real” de la UI es un stub visual; la conexión viva llega con
-  la app Windows.
+- El modo “GSI real” ya escucha el evento de Tauri; falta validarlo con un
+  payload real en la PC del usuario (custom) y, en Fase 1, token generado
+  por instalación e instalador guiado del `.cfg`.
 - Riesgo de emboscada y visión son **estimaciones con motivo**, nunca
   información oculta. Pull/stack por campamento y timings exactos se
   validan en custom contra el parche vigente.
