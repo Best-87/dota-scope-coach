@@ -54,3 +54,21 @@ body.overlay-body { background: transparent; }
 .feed small { display: block; color: #a8977a; margin-top: 2px; }
 footer { text-align: center; color: #77694d; padding: 20px 0 6px; font-size: 13px; }
 code { color: #ffd75e; }
+.minimap { width: 320px; height: 320px; }
+@media (max-width: 560px) { .minimap { width: 260px; height: 260px; } }
+.jungle.radiant-j { fill: #16280f; opacity: .8; }
+.jungle.dire-j { fill: #2a1410; opacity: .8; }
+.tower { fill: #cbbd97; stroke: #171208; stroke-width: .3; }
+.roshan { fill: none; stroke: #e05252; stroke-width: .7; stroke-dasharray: 1.6 1.2; }
+.map-label { fill: #a8977a; font-size: 4px; font-family: inherit; }
+.map-icon { font-size: 4.5px; }
+.map-icon.small { font-size: 3.6px; }
+.spot { cursor: pointer; }
+.spot:hover .ward-spot { fill: #ffd75e; }
+.ward-spot { fill: #8a7a4d; stroke: #171208; stroke-width: .4; opacity: .85; }
+.ward-sel { fill: #7ec8e3; stroke: #171208; stroke-width: .5; }
+.ward-placed { fill: #57d977; stroke: #171208; stroke-width: .5; }
+.map-hint { margin-top: -6px; font-size: 13px; }
+.vision-detail { flex: 1; min-width: 220px; }
+.sep { border: 0; border-top: 1px solid #2c210d; margin: 12px 0; }
+.ov-ward { margin-top: 7px; color: #ffd75e; font-size: 13px; }

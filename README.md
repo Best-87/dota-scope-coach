@@ -12,19 +12,30 @@ para la prueba guiada en partida custom en Windows.
 
 - **Simulador** con reloj de partida, play/pausa, velocidad 1x/5x/20x,
   saltos a 0:00 / 2:00 / 4:00 / 5:15 / 6:00 / 7:00 / 15:00 y escenarios
-  (runa pos 4, Wisdom, Tormentor, noche/defensa).
+  (pos 4 runa, pos 2 water/power, pos 1 farm, pos 3 Wisdom/Tormentor, pos 5 Tormentor).
 - **Motor de timers** puro y testeado (`src/domain/timers.ts`): bounty
   0:00+4:00, water 2:00/4:00, power 6:00+2:00, lotus 3:00+3:00, Wisdom
   7:00+7:00, Tormentor 15:00 (+10:00 tras kill), día/noche 5:00, cue de
   stack en :53. Timings en `PATCH_TIMINGS`, a validar contra el parche.
-- **Rotación pos 4 al medio** (`src/domain/alerts.ts`): avisos escalonados
-  −45/−30/−10/0s antes de cada power rune, con voz en español
-  (`speechSynthesis`, con guarda y cooldown), feed de avisos, dedup por id
-  y prioridades. Pos 5 recibe bounty/wisdom sin spam de rotación.
-- **Visión support** (`src/domain/vision.ts`): minimapa estilizado SVG (sin
-  asset del juego) con zona recomendada + alternativa segura + motivo,
-  según objetivo próximo (runa/río, Wisdom, Tormentor), fase, facción y
-  rol. Botón **“Ward puesto”** con cuenta atrás de expiración Observer 6:00.
+- **Posiciones 1-5** (`src/domain/alerts.ts`): selector Pos 1-5 con avisos
+  por rol — pos 1 farm/bounty seguro/lotus/stacks, pos 2 water y power
+  runes, pos 3 cubrir río/Wisdom/Tormentor, pos 4 rotación escalonada
+  −45/−30/−10/0s a la power rune, pos 5 bounty/lotus/Wisdom — con voz en
+  español, feed, dedup por id y prioridades.
+- **Detección automática de posición** (`src/domain/roles.ts`): GSI no
+  reporta la posición, así que la app la sugiere desde los roles típicos
+  del héroe (~90 héroes) + señales GSI (wards encima, items de
+  support/core, botella, blink), mostrando confianza y motivos. Nunca pisa
+  una elección manual; la elección se recuerda por héroe en localStorage.
+- **Mapa de visión** (`src/domain/vision.ts`): mapa estilizado SVG propio
+  (río, líneas, junglas, torres, bases, pits de Roshan, runas, Shrines) con
+  catálogo de **34 spots de ward** en ambos lados (línea, río/runa, Wisdom,
+  Tormentor, Roshan, jungla, defensa/ofensiva, bounty, lotus, high ground),
+  todos clicables con detalle (tipo, riesgo, motivo). La app recomienda
+  sola el mejor spot según reloj, facción, posición y próximo objetivo,
+  con alternativa segura; botón **“Marcar ward puesto aquí”** por spot con
+  expiración (Observer 6:00 / Sentry 7:00). El overlay muestra el spot
+  recomendado.
 - **Overlay mock** tal como se vería en partida: próximo evento, 3 timers,
   alerta principal, indicador de riesgo estimado y estado de conexión.
 - **GSI en vivo**: normalizador tolerante (`src/gsi/normalize.ts`) +

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatClock, nextEvents, type Faction, type Role } from './domain/timers';
+import { formatClock, nextEvents, ROLES, ROLE_LABELS, type Faction, type Role } from './domain/timers';
 import { alertsInWindow, estimateRisk, nextScheduledAlert, type CoachAlert } from './domain/alerts';
-import { recommendVision } from './domain/vision';
+import { recommendVision, WARD_SPOTS, spotById, type WardSpot } from './domain/vision';
+import { inferRole, rememberedRole, rememberRole } from './domain/roles';
 import { speakSpanish } from './voice';
 import type { NormalizedState } from './gsi/normalize';
 import {
@@ -13,9 +14,11 @@ import { overlayIsVisible, setOverlayVisible } from './overlay';
 const JUMPS = [0, 120, 240, 315, 360, 420, 900];
 const SCENARIOS = [
   { label: '🎯 Pos 4: runa 6:00', at: 315, role: 'pos4' as Role },
+  { label: '⚡ Pos 2: water/power', at: 100, role: 'pos2' as Role },
+  { label: '🌲 Pos 1: farm/bounty', at: 215, role: 'pos1' as Role },
+  { label: '🛡️ Pos 3: Wisdom/Tormentor', at: 840, role: 'pos3' as Role },
   { label: '📖 Wisdom 7:00', at: 390, role: 'pos4' as Role },
   { label: '👹 Tormentor 15:00', at: 855, role: 'pos5' as Role },
-  { label: '🌙 Noche / defensa', at: 905, role: 'pos5' as Role },
 ];
 
 export default function App() {
@@ -27,7 +30,10 @@ export default function App() {
   const [faction, setFaction] = useState<Faction>('radiant');
   const [voiceOn, setVoiceOn] = useState(true);
   const [feed, setFeed] = useState<CoachAlert[]>([]);
-  const [wardExpiresAt, setWardExpiresAt] = useState<number | null>(null);
+  const [placedWards, setPlacedWards] = useState<Record<string, number>>({});
+  const [selectedSpotId, setSelectedSpotId] = useState<string | null>(null);
+  const [roleAuto, setRoleAuto] = useState(true);
+  const manualRole = useRef(false);
   const [gsi, setGsi] = useState<NormalizedState | null>(null);
   const [gsiConnected, setGsiConnected] = useState(false);
   const [overlayVisible, setOverlayVisibleState] = useState(true);
@@ -50,12 +56,23 @@ export default function App() {
       setMode('gsi');
       setPlaying(false);
       if (update.faction) setFaction(update.faction);
+      // Posición automática: GSI no la reporta; se sugiere por héroe/items
+      // y jamás pisa una elección manual. Lo recordado por héroe manda.
+      if (!manualRole.current && state.heroName) {
+        const remembered = rememberedRole(state.heroName);
+        if (remembered) setRole(remembered);
+        else {
+          const inferred = inferRole(state);
+          if (inferred) setRole(inferred.role);
+        }
+      }
       if (update.clockSeconds != null) {
         if (isNewMatchClock(clockRef.current, update.clockSeconds)) {
           // Partida nueva: avisos y feed desde cero.
           fired.current = new Set();
           setFeed([]);
-          setWardExpiresAt(null);
+          setPlacedWards({});
+          setSelectedSpotId(null);
           prevClock.current = update.clockSeconds;
         }
         setClock(update.clockSeconds);
@@ -88,6 +105,13 @@ export default function App() {
     const result = await setOverlayVisible(next);
     // En preview sin Tauri no hay ventana: el botón no cambia nada real.
     if (result != null) setOverlayVisibleState(result);
+  };
+
+  const pickRole = (r: Role) => {
+    manualRole.current = true;
+    setRoleAuto(false);
+    setRole(r);
+    if (gsi?.heroName) rememberRole(gsi.heroName, r);
   };
 
   useEffect(() => {
@@ -128,7 +152,13 @@ export default function App() {
   const risk = useMemo(() => estimateRisk(clock, role), [clock, role]);
   const nextAlert = useMemo(() => nextScheduledAlert(clock, role), [clock, role]);
   const mainAlert = feed[0] ?? nextAlert;
-  const wardLeft = wardExpiresAt != null ? wardExpiresAt - clock : null;
+  const inference = useMemo(() => (gsi ? inferRole(gsi) : null), [gsi]);
+  const remembered = gsi?.heroName ? rememberedRole(gsi.heroName) : null;
+  const selectedSpot: WardSpot = (selectedSpotId && spotById(selectedSpotId)) || vision.spot;
+  const markWardPlaced = (spot: WardSpot) => {
+    const duration = spot.wardType === 'Sentry' ? 420 : 360;
+    setPlacedWards((w) => ({ ...w, [spot.id]: clock + duration }));
+  };
   const heroLabel = prettyHero(gsi?.heroName ?? null);
   const phaseLabel = prettyPhase(gsi?.phase ?? null);
 
@@ -149,6 +179,7 @@ export default function App() {
           ))}
         </div>
         {mainAlert && <div className="ov-alert">⚠️ {mainAlert.title}</div>}
+        <div className="ov-ward">👁️ Ward: {vision.spot.name}</div>
       </div>
     );
   }
@@ -179,10 +210,13 @@ export default function App() {
           </div>
         </div>
         <div className="group">
-          <label>Tu posición</label>
+          <label>Tu posición{roleAuto && mode === 'gsi' ? ' (automática)' : ''}</label>
           <div className="seg">
-            <button className={role === 'pos4' ? 'active' : ''} onClick={() => setRole('pos4')}>Pos 4</button>
-            <button className={role === 'pos5' ? 'active' : ''} onClick={() => setRole('pos5')}>Pos 5</button>
+            {ROLES.map((r) => (
+              <button key={r} className={role === r ? 'active' : ''} title={ROLE_LABELS[r]} onClick={() => pickRole(r)}>
+                {r.replace('pos', 'Pos ')}
+              </button>
+            ))}
           </div>
         </div>
         <div className="group">
@@ -233,6 +267,21 @@ export default function App() {
         </div>
       )}
 
+      {mode === 'gsi' && gsiConnected && heroLabel && (
+        <div className="banner">
+          🎯 <strong>{ROLE_LABELS[role]}</strong>
+          {remembered === role && !roleAuto
+            ? <> · posición recordada para {heroLabel}.</>
+            : inference && roleAuto
+              ? <> · detectada automáticamente (confianza {inference.confidence}: {inference.reasons.join('; ')}). GSI no reporta tu posición, así que es una sugerencia.</>
+              : <> · elegida por ti.</>}
+          {inference && roleAuto && (
+            <> <button className="chip" onClick={() => pickRole(role)}>Confirmar {role.replace('pos', 'Pos ')}</button></>
+          )}
+          <span className="muted"> Cambia con los botones Pos 1-5 y lo recordaré para este héroe.</span>
+        </div>
+      )}
+
       <main className="grid">
         <section className="card simulator">
           <h2>{mode === 'gsi' ? '⏱️ Partida en vivo (GSI)' : '⏱️ Simulador de partida'}</h2>
@@ -266,34 +315,87 @@ export default function App() {
         </section>
 
         <section className="card vision">
-          <h2>👁️ Visión recomendada ({role === 'pos4' ? 'Pos 4' : 'Pos 5'})</h2>
+          <h2>👁️ Mapa de visión · {ROLE_LABELS[role]}</h2>
+          <p className="muted map-hint">
+            ⭐ recomendado ahora · ○ alternativa segura · 👁️ ward puesto · toca cualquier spot para verlo y marcarlo.
+          </p>
           <div className="vision-flex">
-            <svg viewBox="0 0 100 100" className="minimap" role="img" aria-label="Minimapa estilizado">
-              <rect x="2" y="2" width="96" height="96" rx="4" className="map-bg" />
-              <polygon points="0,72 72,0 100,0 28,100 0,100" className="river" />
-              <line x1="8" y1="92" x2="8" y2="10" className="lane" />
-              <line x1="8" y1="92" x2="92" y2="92" className="lane" />
-              <line x1="92" y1="8" x2="92" y2="90" className="lane" />
-              <line x1="92" y1="8" x2="10" y2="8" className="lane" />
+            <svg viewBox="0 0 100 100" className="minimap" role="img" aria-label="Mapa de visión con spots de ward">
+              <rect x="1" y="1" width="98" height="98" rx="4" className="map-bg" />
+              {/* junglas */}
+              <polygon points="4,96 4,30 34,30 52,48 52,96" className="jungle radiant-j" />
+              <polygon points="96,4 96,70 66,70 48,52 48,4" className="jungle dire-j" />
+              {/* río diagonal */}
+              <polygon points="0,66 66,0 100,0 34,100 0,100" className="river" />
+              {/* líneas */}
+              <path d="M10,90 L10,14 Q10,8 16,8 L90,8" className="lane" fill="none" />
+              <path d="M10,90 L84,90 Q90,90 90,84 L90,10" className="lane" fill="none" />
               <line x1="10" y1="90" x2="90" y2="10" className="lane mid" />
-              <circle cx="10" cy="90" r="4" className="base radiant" />
-              <circle cx="90" cy="10" r="4" className="base dire" />
-              <circle cx={vision.alternativePoint.x} cy={vision.alternativePoint.y} r="4.5" className="ward-alt" />
-              <circle cx={vision.point.x} cy={vision.point.y} r="3.2" className="ward-main" />
-              <circle cx={vision.point.x} cy={vision.point.y} r="7" className="ward-ring" />
+              {/* torres aprox */}
+              {[[10,62],[10,38],[10,20],[34,90],[58,90],[80,90],[90,38],[90,62],[90,80],[66,10],[42,10],[20,10],[32,68],[50,50],[68,32]].map(([x,y],i) => (
+                <rect key={i} x={x-1.4} y={y-1.4} width="2.8" height="2.8" className="tower" />
+              ))}
+              {/* bases */}
+              <circle cx="10" cy="90" r="4.5" className="base radiant" />
+              <circle cx="90" cy="10" r="4.5" className="base dire" />
+              <text x="10" y="98" className="map-label">Radiant</text>
+              <text x="84" y="6" className="map-label">Dire</text>
+              {/* Roshan pits y runas */}
+              <circle cx="27" cy="31" r="3" className="roshan" /><text x="24" y="28" className="map-icon">👹</text>
+              <circle cx="73" cy="69" r="3" className="roshan" /><text x="70" y="66" className="map-icon">👹</text>
+              <text x="35" y="31" className="map-icon">⚡</text>
+              <text x="59" y="63" className="map-icon">⚡</text>
+              <text x="17" y="25" className="map-icon">📖</text>
+              <text x="77" y="69" className="map-icon">📖</text>
+              {/* spots clicables */}
+              {WARD_SPOTS.map((spot) => {
+                const isRec = spot.id === vision.spot.id;
+                const isAlt = spot.id === vision.alternative.id;
+                const isSel = spot.id === selectedSpot.id;
+                const placed = placedWards[spot.id] != null && placedWards[spot.id] > clock;
+                return (
+                  <g key={spot.id} className="spot" onClick={() => setSelectedSpotId(spot.id)}>
+                    <title>{spot.name} · {spot.wardType} · riesgo {spot.risk}/3</title>
+                    {isRec && <circle cx={spot.point.x} cy={spot.point.y} r="6.5" className="ward-ring" />}
+                    <circle cx={spot.point.x} cy={spot.point.y} r={isRec || isSel ? 3.4 : 2.2}
+                      className={isRec ? 'ward-main' : isAlt ? 'ward-alt' : isSel ? 'ward-sel' : placed ? 'ward-placed' : 'ward-spot'} />
+                    {isRec && <text x={spot.point.x - 2} y={spot.point.y - 5} className="map-icon">⭐</text>}
+                    {placed && <text x={spot.point.x + 2.5} y={spot.point.y - 2.5} className="map-icon small">👁️</text>}
+                  </g>
+                );
+              })}
             </svg>
-            <div>
+            <div className="vision-detail">
               <p className="objective">{vision.objective} · {vision.wardType}</p>
-              <p><strong className="gold">● {vision.zone}</strong></p>
+              <p><strong className="gold">⭐ {vision.zone}</strong></p>
               <p className="muted">○ Alternativa segura: {vision.alternativeZone}</p>
               <p>{vision.reason}</p>
               <p className="muted">🕐 {vision.when} · Confianza {vision.confidence}</p>
-              <button className="primary" onClick={() => setWardExpiresAt(clock + 360)}>👁️ Ward puesto</button>
-              {wardLeft != null && (
-                <p className={wardLeft <= 30 ? 'danger' : 'muted'}>
-                  {wardLeft > 0 ? `Tu Observer expira en ${formatClock(wardLeft)}` : 'Tu Observer ya expiró: renueva la visión.'}
-                </p>
+              {selectedSpotId && selectedSpot.id !== vision.spot.id && (
+                <button className="chip" onClick={() => setSelectedSpotId(null)}>↩ Volver a la recomendación automática</button>
               )}
+              <hr className="sep" />
+              <p><strong>{selectedSpot.name}</strong></p>
+              <p className="muted">
+                {selectedSpot.wardType} · riesgo {selectedSpot.risk}/3 ·{' '}
+                {selectedSpot.side === 'neutral' ? 'zona neutral' : selectedSpot.side === 'radiant' ? 'lado Radiant' : 'lado Dire'} ·{' '}
+                {selectedSpot.tags.join(', ')}
+              </p>
+              <p>{selectedSpot.reason}</p>
+              <button className="primary" onClick={() => markWardPlaced(selectedSpot)}>
+                👁️ Marcar ward puesto aquí
+              </button>
+              {Object.entries(placedWards).filter(([, exp]) => exp > clock - 60).map(([id, exp]) => {
+                const spot = spotById(id);
+                const left = exp - clock;
+                return (
+                  <p key={id} className={left <= 30 ? 'danger' : 'muted'}>
+                    {left > 0
+                      ? `👁️ ${spot?.name}: expira en ${formatClock(left)}`
+                      : `⚠️ ${spot?.name}: ward expirado, renueva la visión.`}
+                  </p>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -315,6 +417,7 @@ export default function App() {
                 ))}
               </div>
               {mainAlert && <div className="ov-alert">⚠️ {mainAlert.title}</div>}
+              <div className="ov-ward">👁️ Ward: {vision.spot.name}</div>
             </div>
             <span className="game-note">Dota en ventana sin bordes · overlay click-through: tus clics pasan al juego</span>
           </div>

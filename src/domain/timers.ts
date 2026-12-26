@@ -14,7 +14,13 @@ export const PATCH_TIMINGS = {
   sentryWardDuration: 420,
 } as const;
 
-export type Role = 'pos4' | 'pos5';
+export type Role = 'pos1' | 'pos2' | 'pos3' | 'pos4' | 'pos5';
+export const ROLES: Role[] = ['pos1', 'pos2', 'pos3', 'pos4', 'pos5'];
+export const ROLE_LABELS: Record<Role, string> = {
+  pos1: 'Pos 1 · Carry', pos2: 'Pos 2 · Mid', pos3: 'Pos 3 · Offlane',
+  pos4: 'Pos 4 · Soft support', pos5: 'Pos 5 · Hard support',
+};
+export const isSupport = (r: Role) => r === 'pos4' || r === 'pos5';
 export type Faction = 'radiant' | 'dire';
 export type EventKind =
   | 'bounty' | 'water' | 'power' | 'lotus' | 'wisdom'
