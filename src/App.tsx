@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { formatClock, nextEvents, ROLES, ROLE_LABELS, type Faction, type Role } from './domain/timers';
 import { alertsInWindow, estimateRisk, nextScheduledAlert, type CoachAlert } from './domain/alerts';
 import { recommendVision, WARD_SPOTS, spotById, type WardSpot } from './domain/vision';
@@ -9,7 +9,78 @@ import {
   GSI_TEST_TOKEN, deriveLiveUpdate, isNewMatchClock,
   prettyHero, prettyPhase, subscribeGsi,
 } from './gsi/live';
-import { overlayIsVisible, setOverlayVisible } from './overlay';
+import {
+  EDIT_HOTKEY_LABEL, applyOverlayWindow, emitEditMode, emitRoleManual,
+  listenOverlayEvents, onOverlayMoved, overlayIsVisible, registerEditHotkey,
+  setOverlayVisible, startOverlayDrag,
+} from './overlay';
+import {
+  EDIT_KEY, PRESET_LABELS, ROLE_SYNC_KEY, SETTINGS_KEY, loadEditMode,
+  loadSettings, parseRoleSync, parseSettings, saveEditMode, saveRoleSync,
+  saveSettings, type OverlayPreset, type OverlaySettings,
+} from './overlaySettings';
+
+/** Panel de edición del overlay: rol, tamaño, opacidad y posición. */
+function OverlayEditor(props: {
+  settings: OverlaySettings;
+  role: Role;
+  onSettings: (patch: Partial<OverlaySettings>) => void;
+  onRole: (r: Role) => void;
+  onDone?: () => void;
+  draggable?: boolean;
+}) {
+  const { settings, role, onSettings, onRole, onDone, draggable } = props;
+  return (
+    <div className="ov-editor">
+      {draggable && (
+        <div
+          className="ov-drag"
+          title="Arrastra para mover el overlay"
+          onMouseDown={(e) => { e.preventDefault(); void startOverlayDrag(); }}
+        >
+          ✋ Arrastra aquí para mover
+        </div>
+      )}
+      <label className="ov-label">Tu posición</label>
+      <div className="seg ov-seg">
+        {ROLES.map((r) => (
+          <button key={r} className={role === r ? 'active' : ''} title={ROLE_LABELS[r]} onClick={() => onRole(r)}>
+            {r.replace('pos', 'Pos ')}
+          </button>
+        ))}
+      </div>
+      <label className="ov-label">Tamaño · {Math.round(settings.scale * 100)}%</label>
+      <div className="ov-row">
+        <div className="seg ov-seg">
+          {([['S', 0.85], ['M', 1], ['L', 1.25]] as const).map(([label, v]) => (
+            <button key={label} className={Math.abs(settings.scale - v) < 0.03 ? 'active' : ''}
+              onClick={() => onSettings({ scale: v })}>{label}</button>
+          ))}
+        </div>
+        <input type="range" min={0.8} max={1.4} step={0.05} value={settings.scale}
+          onChange={(e) => onSettings({ scale: Number(e.target.value) })} />
+      </div>
+      <label className="ov-label">Opacidad · {Math.round(settings.opacity * 100)}%</label>
+      <input type="range" min={0.35} max={1} step={0.05} value={settings.opacity}
+        onChange={(e) => onSettings({ opacity: Number(e.target.value) })} />
+      <label className="ov-label">Posición en pantalla</label>
+      <div className="ov-presets">
+        {(Object.keys(PRESET_LABELS) as Exclude<OverlayPreset, 'free'>[]).map((p) => (
+          <button key={p} className={settings.preset === p ? 'active chip' : 'chip'}
+            onClick={() => onSettings({ preset: p, freePos: null })}>
+            {PRESET_LABELS[p]}
+          </button>
+        ))}
+      </div>
+      {settings.preset === 'free' && <p className="ov-free">📍 Posición libre (arrastrada por ti)</p>}
+      {onDone && (
+        <button className="primary ov-done" onClick={onDone}>
+          ✅ Listo, volver a click-through
+        </button>
+      )}
+    </div>
+  );
+}
 
 const JUMPS = [0, 120, 240, 315, 360, 420, 900];
 const SCENARIOS = [
@@ -37,6 +108,14 @@ export default function App() {
   const [gsi, setGsi] = useState<NormalizedState | null>(null);
   const [gsiConnected, setGsiConnected] = useState(false);
   const [overlayVisible, setOverlayVisibleState] = useState(true);
+  const [ovSettings, setOvSettings] = useState<OverlaySettings>(() => loadSettings());
+  const [ovEdit, setOvEdit] = useState<boolean>(() => loadEditMode());
+  const [ovInteractAt, setOvInteractAt] = useState(Date.now());
+  const ovEditRef = useRef(ovEdit);
+  ovEditRef.current = ovEdit;
+  const ovSettingsRef = useRef(ovSettings);
+  ovSettingsRef.current = ovSettings;
+  const gsiRef = useRef<NormalizedState | null>(null);
   const fired = useRef<Set<string>>(new Set());
   const prevClock = useRef(clock);
   const clockRef = useRef(clock);
@@ -51,6 +130,7 @@ export default function App() {
     let cancelled = false;
     subscribeGsi((state) => {
       const update = deriveLiveUpdate(state);
+      gsiRef.current = state;
       setGsi(state);
       setGsiConnected(true);
       setMode('gsi');
@@ -102,17 +182,131 @@ export default function App() {
 
   const toggleOverlay = async () => {
     const next = !overlayVisible;
-    const result = await setOverlayVisible(next);
+    const result = await setOverlayVisible(next, ovEditRef.current);
     // En preview sin Tauri no hay ventana: el botón no cambia nada real.
     if (result != null) setOverlayVisibleState(result);
   };
 
-  const pickRole = (r: Role) => {
+  // ---- Personalización del overlay (ajustes compartidos entre ventanas) ----
+  const updateOvSettings = (patch: Partial<OverlaySettings>) => {
+    setOvInteractAt(Date.now());
+    setOvSettings((prev) => saveSettings({ ...prev, ...patch }));
+  };
+
+  const setEditModeAll = (edit: boolean) => {
+    saveEditMode(edit);
+    setOvEdit(edit);
+    setOvInteractAt(Date.now());
+    void emitEditMode(edit);
+    if (edit && !overlayOnly) {
+      // Entrar a editar desde la principal: asegurar overlay visible.
+      void setOverlayVisible(true, true).then((r) => {
+        if (r != null) setOverlayVisibleState(r);
+      });
+    }
+  };
+
+  const applyRemoteRole = (r: Role) => {
+    if (!ROLES.includes(r)) return;
     manualRole.current = true;
     setRoleAuto(false);
     setRole(r);
-    if (gsi?.heroName) rememberRole(gsi.heroName, r);
+    const hero = gsiRef.current?.heroName;
+    if (hero) rememberRole(hero, r);
   };
+
+  const pickRole = (r: Role) => {
+    applyRemoteRole(r);
+    // Sincroniza la otra ventana: el rol elegido en el overlay manda
+    // también en la principal (y al revés), como elección manual.
+    saveRoleSync(r);
+    void emitRoleManual(r);
+  };
+
+  // Sincronización entre ventanas: localStorage (storage) + eventos Tauri.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SETTINGS_KEY) setOvSettings(parseSettings(e.newValue));
+      else if (e.key === EDIT_KEY) setOvEdit(e.newValue === '1');
+      else if (e.key === ROLE_SYNC_KEY) {
+        const sync = parseRoleSync(e.newValue);
+        if (sync) applyRemoteRole(sync.role);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listenOverlayEvents({
+      onEditMode: (edit) => setOvEdit(edit),
+      onRoleManual: (r) => applyRemoteRole(r),
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', onStorage);
+      unlisten?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // La ventana overlay aplica tamaño/posición/click-through al cambiar ajustes.
+  useEffect(() => {
+    if (!overlayOnly) return;
+    const id = setTimeout(() => {
+      void applyOverlayWindow(ovSettings, ovEdit);
+    }, 50);
+    return () => clearTimeout(id);
+  }, [overlayOnly, ovSettings, ovEdit]);
+
+  // Arrastre libre en modo edición: guardar la posición donde quedó.
+  useEffect(() => {
+    if (!overlayOnly) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    onOverlayMoved((pos) => {
+      if (!ovEditRef.current) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        setOvSettings((prev) => saveSettings({ ...prev, preset: 'free', freePos: pos }));
+      }, 250);
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      if (timer) clearTimeout(timer);
+    };
+  }, [overlayOnly]);
+
+  // Seguridad: el modo edición se apaga solo tras 90s sin tocarlo, para
+  // que el overlay nunca quede robando clics en plena partida.
+  useEffect(() => {
+    if (!overlayOnly || !ovEdit) return;
+    const id = setTimeout(() => setEditModeAll(false), 90000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlayOnly, ovEdit, ovInteractAt]);
+
+  // Atajo global Ctrl+Shift+O (registrado desde la ventana principal).
+  useEffect(() => {
+    if (overlayOnly) return;
+    let unregister: (() => void) | undefined;
+    let cancelled = false;
+    registerEditHotkey(() => setEditModeAll(!ovEditRef.current)).then((fn) => {
+      if (cancelled) fn();
+      else unregister = fn;
+    });
+    return () => {
+      cancelled = true;
+      unregister?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlayOnly]);
 
   useEffect(() => {
     if (!playing || mode !== 'simulador') return;
@@ -164,9 +358,18 @@ export default function App() {
 
   if (overlayOnly) {
     return (
-      <div className="overlay overlay-only">
+      <div
+        className={`overlay overlay-only${ovEdit ? ' editing' : ''}`}
+        style={{
+          // En edición nunca tan transparente que no se pueda leer.
+          opacity: ovEdit ? Math.max(ovSettings.opacity, 0.92) : ovSettings.opacity,
+          zoom: ovSettings.scale,
+        } as CSSProperties}
+        onPointerDown={() => setOvInteractAt(Date.now())}
+      >
         <div className="ov-head">
           <span className={`dot ${gsiConnected ? 'on' : 'wait'}`} /> Coach {formatClock(clock)}
+          <span className="ov-role">{role.replace('pos', 'Pos ')}</span>
           <span className={`risk ${risk.level}`}>Riesgo {risk.level}</span>
         </div>
         {!gsiConnected && <div className="ov-alert">🛰️ Esperando GSI… entra a una partida custom.</div>}
@@ -180,6 +383,18 @@ export default function App() {
         </div>
         {mainAlert && <div className="ov-alert">⚠️ {mainAlert.title}</div>}
         <div className="ov-ward">👁️ Ward: {vision.spot.name}</div>
+        {ovEdit ? (
+          <OverlayEditor
+            settings={ovSettings}
+            role={role}
+            onSettings={updateOvSettings}
+            onRole={pickRole}
+            onDone={() => setEditModeAll(false)}
+            draggable
+          />
+        ) : (
+          <div className="ov-hint">✏️ {EDIT_HOTKEY_LABEL} para editar posición, tamaño y rol</div>
+        )}
       </div>
     );
   }
@@ -237,9 +452,13 @@ export default function App() {
           <label>Overlay</label>
           <div className="seg">
             <button className={overlayVisible ? 'active' : ''} onClick={toggleOverlay}>
-              {overlayVisible ? '🙈 Ocultar overlay' : '👁️ Mostrar overlay'}
+              {overlayVisible ? '🙈 Ocultar' : '👁️ Mostrar'}
+            </button>
+            <button className={ovEdit ? 'active' : ''} onClick={() => setEditModeAll(!ovEdit)}>
+              {ovEdit ? '✅ Terminar edición' : '✏️ Editar overlay'}
             </button>
           </div>
+          <small className="muted">o {EDIT_HOTKEY_LABEL} dentro de Dota</small>
         </div>
       </section>
 
@@ -403,9 +622,13 @@ export default function App() {
         <section className="card overlay-card">
           <h2>🪟 Overlay en partida (vista previa)</h2>
           <div className="game-mock">
-            <div className="overlay">
+            <div
+              className="overlay"
+              style={{ opacity: ovSettings.opacity, zoom: ovSettings.scale } as CSSProperties}
+            >
               <div className="ov-head">
                 <span className="dot on" /> Coach
+                <span className="ov-role">{role.replace('pos', 'Pos ')}</span>
                 <span className={`risk ${risk.level}`}>Riesgo {risk.level}</span>
               </div>
               {events[0] && (
@@ -418,9 +641,22 @@ export default function App() {
               </div>
               {mainAlert && <div className="ov-alert">⚠️ {mainAlert.title}</div>}
               <div className="ov-ward">👁️ Ward: {vision.spot.name}</div>
+              <div className="ov-hint">✏️ {EDIT_HOTKEY_LABEL} para editar posición, tamaño y rol</div>
             </div>
             <span className="game-note">Dota en ventana sin bordes · overlay click-through: tus clics pasan al juego</span>
           </div>
+          <p className="muted">
+            Personalízalo aquí o en el propio overlay con <strong>✏️ Editar overlay</strong> /{' '}
+            <strong>{EDIT_HOTKEY_LABEL}</strong>: en edición puedes arrastrarlo, cambiar
+            tamaño, opacidad, esquina y tu posición (Pos 1-5). Al terminar vuelve a
+            click-through; si lo olvidas en edición, se apaga solo a los 90s.
+          </p>
+          <OverlayEditor
+            settings={ovSettings}
+            role={role}
+            onSettings={updateOvSettings}
+            onRole={pickRole}
+          />
           <p className="muted">Riesgo estimado: {risk.reason}. Es una estimación, no información oculta.</p>
         </section>
 

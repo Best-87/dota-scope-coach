@@ -72,3 +72,21 @@ code { color: #ffd75e; }
 .vision-detail { flex: 1; min-width: 220px; }
 .sep { border: 0; border-top: 1px solid #2c210d; margin: 12px 0; }
 .ov-ward { margin-top: 7px; color: #ffd75e; font-size: 13px; }
+
+/* Personalización del overlay */
+.ov-role { font-size: 12px; color: #171208; background: #d4af37; border-radius: 999px; padding: 2px 8px; }
+.ov-hint { margin-top: 8px; color: #a8977a; font-size: 11px; }
+.overlay-only.editing { border-color: #ffd75e; box-shadow: 0 0 0 2px rgba(212,175,55,.45), 0 4px 18px rgba(0,0,0,.55); }
+.ov-editor { margin-top: 10px; border-top: 1px solid #6b5518; padding-top: 10px; display: grid; gap: 6px; }
+.ov-drag { text-align: center; border: 1px dashed #d4af37; border-radius: 8px; padding: 8px; color: #ffd75e; cursor: grab; user-select: none; font-size: 13px; }
+.ov-drag:active { cursor: grabbing; }
+.ov-label { color: #a8977a; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; }
+.ov-seg { width: fit-content; }
+.ov-seg button { padding: 5px 9px; font-size: 13px; }
+.ov-row { display: flex; gap: 10px; align-items: center; }
+.ov-editor input[type="range"] { width: 100%; accent-color: #d4af37; cursor: pointer; }
+.ov-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.ov-presets .chip { padding: 5px 9px; font-size: 12px; }
+.ov-free { color: #ffd75e; font-size: 12px; margin: 2px 0 0; }
+.ov-done { margin-top: 6px; width: 100%; }
+.controls .group small { display: block; margin-top: 4px; }

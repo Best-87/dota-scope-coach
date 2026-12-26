@@ -42,6 +42,8 @@ fn spawn_gsi_listener(app: tauri::AppHandle, expected_token: String) {
 
 fn main() {
     tauri::Builder::default()
+        // Atajo global Ctrl+Shift+O: modo edición del overlay sin salir de Dota.
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // Overlay visible desde el arranque, arriba a la derecha,
             // siempre encima y click-through: los clics pasan a Dota.

@@ -38,6 +38,15 @@ para la prueba guiada en partida custom en Windows.
   recomendado.
 - **Overlay mock** tal como se vería en partida: próximo evento, 3 timers,
   alerta principal, indicador de riesgo estimado y estado de conexión.
+- **Overlay personalizable**: botón **✏️ Editar overlay** en la ventana
+  principal o atajo global **Ctrl+Shift+O** dentro de Dota. En modo edición
+  el overlay deja de ser click-through y se puede arrastrar libremente,
+  cambiar tamaño (S/M/L o slider 80-140%), opacidad (35-100%), esquina
+  (6 presets) y tu posición Pos 1-5 desde el propio overlay; el rol se
+  sincroniza con la ventana principal como elección manual y se recuerda
+  por héroe. Al pulsar **Listo** vuelve a click-through (y si se olvida en
+  edición, se apaga solo a los 90s). Ajustes y posición libre se guardan y
+  se restauran al arrancar, validados dentro del monitor.
 - **GSI en vivo**: normalizador tolerante (`src/gsi/normalize.ts`) +
   cableado (`src/gsi/live.ts`): la app Tauri escucha en `127.0.0.1:3001`,
   emite `gsi-payload` a la ventana principal y al overlay, y al primer
