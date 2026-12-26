@@ -1,6 +1,6 @@
 // Control de la ventana minimapa (Tauri): transparente, always-on-top,
 // click-through en modo normal. En calibración el cuadrado sigue
-// transparente (solo torres fantasma para alinear con el minimapa de
+// transparente (solo referencias fantasma y anclas ●R/●D sobre los Ancients para alinear con el minimapa de
 // Dota) y los controles van en una barra fuera del cuadrado: la
 // ventana crece para la barra sin desplazar el cuadrado. Fuera de
 // Tauri es un no-op.
@@ -172,7 +172,7 @@ export async function applyMinimapWindow(
 
 /**
  * Mueve el cuadrado con las flechas del teclado (1px, Shift = 10px) en
- * calibración: ajuste fino para alinear las torres fantasma con las del
+ * calibración: ajuste fino para alinear el cuadrado con el
  * minimapa de Dota. Devuelve la posición nueva del cuadrado, o null.
  */
 export async function nudgeMinimapWindow(

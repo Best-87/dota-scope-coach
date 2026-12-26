@@ -137,7 +137,7 @@ describe('ajustes del minimapa superpuesto', () => {
     expect(minimapOpacityPatch(clampMinimapSettings({ opacity: 0.35 }), -1).opacity).toBe(0.35);
   });
 
-  it('fantasmas de calibración: T1/T2/T3 de ambas facciones, bases y Roshan', () => {
+  it('fantasmas de calibración: torres de ambas facciones, Ancients y Roshan', () => {
     expect(CALIBRATION_TOWERS).toHaveLength(22);
     for (const faction of ['radiant', 'dire'] as const) {
       for (const tier of [1, 2, 3] as const) {

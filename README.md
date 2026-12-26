@@ -57,23 +57,26 @@ para la prueba guiada en partida custom en Windows.
   Tormentor, Roshan, lotus, stack o ward recomendado) con anillo pulsante,
   etiqueta y cuenta atrás, ⭐ ward recomendado, ○ alternativa segura y guía
   punteada desde tu zona de línea. Click-through en modo normal.
-  **Calibración** con botón **🗺️ Calibrar minimapa** o **Ctrl+Shift+M**:
-  el cuadrado queda **totalmente transparente** —se ve el minimapa de Dota
-  en tiempo real— con solo referencias fantasma tenues para alinear:
-  líneas, río diagonal, torres **T1/T2/T3/T4** de ambas facciones con
-  etiqueta, bases, pits de Roshan, marco con esquinas y agarre central
-  pequeño translúcido. Sin panel opaco, sin tamaños ni porcentajes sobre
-  el mapa: los controles van en una **barra compacta fuera del cuadrado**
-  (arriba; abajo si el cuadrado está pegado al borde superior) con
-  tamaño −/+, opacidad −/+, mostrar/ocultar, volver abajo-izquierda y
-  **Listo**. La ventana crece solo para la barra y **el cuadrado no se
-  desplaza** ni al entrar ni al salir de calibrar. Arrastrar desde el
-  cuadrado, el agarre o el fondo de la barra; **rueda del ratón** sobre
-  el cuadrado o teclas **+/−** cambian el tamaño anclando la esquina
-  inferior-izquierda; **flechas** ajuste fino de 1px (Shift = 10px);
-  **Enter/Esc** termina. Todo persistido y restaurado al arrancar. La
-  alineación exacta depende de resolución y escala del HUD: se calibra
-  una vez por configuración alineando las torres fantasma con las reales.
+  **Calibración por dos anclas** con botón **🗺️ Calibrar minimapa** o
+  **Ctrl+Shift+M**: el cuadrado queda **totalmente transparente** —se ve
+  el minimapa de Dota en tiempo real— con solo referencias fantasma
+  tenues (líneas, río, puntos de torre **sin números**, pits de Roshan)
+  y dos anillos arrastrables: **●R verde** y **●D roja**. **Arrastra ●R
+  y ●D sobre los Ancients** reales; la transformación de similitud
+  (traslación + escala uniforme + rotación) que lleva los Ancients
+  canónicos a las anclas se aplica a **todos** los marcadores (destino,
+  ward recomendado, alternativa, guía) y a los fantasmas, así alinear
+  los dos Ancients alinea todo el mapa. Las anclas se guardan como
+  fracciones del cuadrado. Arrastrar un ancla mueve solo el ancla;
+  arrastrar el fondo mueve la ventana; **rueda del ratón** o **+/−**
+  cambian el tamaño anclando la esquina inferior-izquierda; **flechas**
+  mueven la ventana de a 1px (Shift = 10px) y **Alt+flechas** ajustan
+  el ancla tocada; **Enter/Esc** termina. Los controles van en una
+  **barra compacta fuera del cuadrado** (arriba; abajo si no cabe) con
+  tamaño −/+, opacidad −/+, mostrar/ocultar, volver abajo-izquierda,
+  **⌖ restablecer anclas** y **Listo**; la ventana crece solo para la
+  barra y **el cuadrado no se desplaza** ni al entrar ni al salir de
+  calibrar. Todo persistido y restaurado al arrancar.
 - **Mapa principal mejorado**: terreno/junglas/high ground/río con flujo,
   árboles, torres por facción, etiquetas de línea, iconos de objetivos,
   leyenda, filtros por categoría y lado, destino de la voz resaltado con

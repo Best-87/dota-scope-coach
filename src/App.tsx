@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import { formatClock, nextEvents, ROLES, ROLE_LABELS, type Faction, type Role } from './domain/timers';
 import { alertsInWindow, estimateRisk, nextScheduledAlert, type CoachAlert } from './domain/alerts';
 import { recommendVision, WARD_SPOTS, spotById, type SpotTag, type VisionRecommendation, type WardSpot } from './domain/vision';
@@ -31,14 +31,19 @@ import {
 import {
   MINIMAP_EDIT_KEY, MINIMAP_SETTINGS_KEY, MINIMAP_SIZE_STEP,
   MINIMAP_TOOLBAR_HEIGHT, loadMinimapEdit, loadMinimapSettings,
-  minimapLayout, minimapOpacityPatch, minimapSizePatch, minimapWindowSize,
+  minimapLayout, minimapOpacityPatch, minimapResetAnchorsPatch,
+  minimapSizePatch, minimapWindowSize,
   parseMinimapSettings, saveMinimapEdit, saveMinimapSettings,
   type MinimapLayout, type MinimapSettings,
 } from './minimapSettings';
 import {
-  CALIBRATION_BASES, CALIBRATION_LANES, CALIBRATION_ROSHAN_PITS,
+  CALIBRATION_LANES, CALIBRATION_RIVER, CALIBRATION_ROSHAN_PITS,
   CALIBRATION_TOWERS,
 } from './domain/landmarks';
+import {
+  clampAnchors, nudgeAnchor, transformPoint, transformPoints,
+  type AnchorFaction, type MinimapAnchors,
+} from './domain/anchorTransform';
 
 const TOWERS: Array<[number, number]> = [
   [10, 62], [10, 38], [10, 20], [34, 90], [58, 90], [80, 90],
@@ -171,60 +176,48 @@ function dragFromBackground(
 
 /**
  * Referencias fantasma de calibración sobre fondo TOTALMENTE
- * transparente: se ve el minimapa de Dota en tiempo real y se alinean
- * las torres T1/T2/T3 fantasma con las reales. Sin panel, sin textos
- * grandes, sin etiquetas de tamaño: solo líneas, río, torres, bases,
- * pits de Roshan, marco con esquinas y agarre central pequeño.
+ * transparente: se ve el minimapa de Dota en tiempo real. Solo líneas,
+ * río y puntos de torre tenues, SIN etiquetas de texto (los números de
+ * torre eran ruido visual), transformados por las dos anclas ●R/●D:
+ * al arrastrar las anclas sobre los Ancients reales, todo el fantasma
+ * se escala/rota/traslada con ellas y las torres caen en su sitio.
  */
-function CalibrationGhosts(props: { opacity: number }) {
+function CalibrationGhosts(props: { opacity: number; anchors: MinimapAnchors }) {
   // La opacidad ajustada se nota, pero el fantasma nunca desaparece.
   const ghostOpacity = 0.45 + 0.55 * props.opacity;
+  const t = (pt: { x: number; y: number }) => transformPoint(pt, props.anchors);
+  const pts = (list: Array<{ x: number; y: number }>) =>
+    transformPoints(list, props.anchors).map((pt) => `${pt.x},${pt.y}`).join(' ');
+  const riverEdgeA = [t({ x: 0, y: 66 }), t({ x: 66, y: 0 })];
+  const riverEdgeB = [t({ x: 34, y: 100 }), t({ x: 100, y: 34 })];
   return (
     <svg viewBox="0 0 100 100" className="mm-ghosts" role="img"
-      aria-label="Torres fantasma para alinear con el minimapa de Dota"
+      aria-label="Referencias fantasma para alinear con el minimapa de Dota"
       style={{ opacity: ghostOpacity }}>
       {/* Río diagonal tenue */}
-      <polygon points="0,66 66,0 100,0 34,100 0,100" className="ghost-river" />
-      <line x1="0" y1="66" x2="66" y2="0" className="ghost-river-edge" />
-      <line x1="34" y1="100" x2="100" y2="34" className="ghost-river-edge" />
+      <polygon points={pts(CALIBRATION_RIVER)} className="ghost-river" />
+      <line x1={riverEdgeA[0].x} y1={riverEdgeA[0].y}
+        x2={riverEdgeA[1].x} y2={riverEdgeA[1].y} className="ghost-river-edge" />
+      <line x1={riverEdgeB[0].x} y1={riverEdgeB[0].y}
+        x2={riverEdgeB[1].x} y2={riverEdgeB[1].y} className="ghost-river-edge" />
       {/* Líneas */}
       {CALIBRATION_LANES.map((lane, i) => (
-        <polyline key={i} className="ghost-lane" fill="none"
-          points={lane.map((pt) => `${pt.x},${pt.y}`).join(' ')} />
+        <polyline key={i} className="ghost-lane" fill="none" points={pts(lane)} />
       ))}
-      {/* Pits de Roshan */}
-      {CALIBRATION_ROSHAN_PITS.map((pt, i) => (
-        <g key={i}>
-          <circle cx={pt.x} cy={pt.y} r="4" className="ghost-roshan" />
-          <text x={pt.x} y={pt.y + 1.4} className="ghost-roshan-icon">👹</text>
-        </g>
-      ))}
-      {/* Bases */}
-      {CALIBRATION_BASES.map((base) => (
-        <g key={base.faction}>
-          <circle cx={base.point.x} cy={base.point.y} r="4.6"
-            className={`ghost-base ${base.faction}`} />
-          <text x={base.point.x} y={base.point.y + 1.2} className="ghost-base-label">
-            {base.faction === 'radiant' ? 'R' : 'D'}
-          </text>
-        </g>
-      ))}
-      {/* Torres T1/T2/T3/T4 de ambas facciones */}
-      {CALIBRATION_TOWERS.map((t, i) => {
-        const labelDx = t.point.x < 50 ? 2.6 : -2.6;
-        const labelDy = t.point.y < 50 ? 3.4 : -2.2;
+      {/* Pits de Roshan: solo el círculo tenue, sin iconos */}
+      {CALIBRATION_ROSHAN_PITS.map((pt, i) => {
+        const c = t(pt);
+        return <circle key={i} cx={c.x} cy={c.y} r="4" className="ghost-roshan" />;
+      })}
+      {/* Torres de ambas facciones: puntos planos, sin números */}
+      {CALIBRATION_TOWERS.map((tower, i) => {
+        const c = t(tower.point);
         return (
-          <g key={i}>
-            <rect x={t.point.x - 1.5} y={t.point.y - 1.5} width="3" height="3"
-              className={`ghost-tower ${t.faction}`} />
-            <text x={t.point.x + labelDx} y={t.point.y + labelDy}
-              className={`ghost-tower-label ${t.faction}`}>
-              T{t.tier}
-            </text>
-          </g>
+          <rect key={i} x={c.x - 1.3} y={c.y - 1.3} width="2.6" height="2.6"
+            className={`ghost-tower ${tower.faction}`} />
         );
       })}
-      {/* Marco y marcas de esquina */}
+      {/* Marco y marcas de esquina del cuadrado (sin transformar) */}
       <rect x="0.6" y="0.6" width="98.8" height="98.8" className="ghost-frame" />
       {([[0, 0], [100, 0], [0, 100], [100, 100]] as const).map(([cx, cy], i) => (
         <path key={i} className="ghost-corner" fill="none"
@@ -235,35 +228,117 @@ function CalibrationGhosts(props: { opacity: number }) {
 }
 
 /**
- * Marcadores del minimapa superpuesto en modo normal: SOLO destino,
- * ward recomendado, alternativa y guía, sobre fondo transparente (en
- * el mock, sobre el mapa estilizado). En calibración no hay marcadores
- * ni etiquetas: solo los fantasmas de alineación y el agarre central.
+ * Marcadores del minimapa superpuesto. En modo normal: SOLO destino,
+ * ward recomendado, alternativa y guía, sobre fondo transparente, todo
+ * transformado por las anclas ●R/●D para caer sobre el minimapa real.
+ * En calibración: fantasmas tenues + las dos anclas arrastrables
+ * (verde R sobre el Ancient Radiant, roja D sobre el Dire); arrastrar
+ * un ancla mueve solo el ancla, arrastrar el fondo mueve la ventana.
  */
 function MinimapMarkers(props: {
   vision: VisionRecommendation;
   destination: Destination;
   origin: { x: number; y: number };
   opacity: number;
+  anchors: MinimapAnchors;
+  onAnchors?: (anchors: MinimapAnchors) => void;
   editMode?: boolean;
   mock?: boolean;
 }) {
-  const { vision, destination, origin, opacity, editMode, mock } = props;
+  const { vision, destination, origin, opacity, anchors, onAnchors, editMode, mock } = props;
+  const squareRef = useRef<HTMLDivElement>(null);
+  const draggingAnchor = useRef<AnchorFaction | null>(null);
+  const [selectedAnchor, setSelectedAnchor] = useState<AnchorFaction>('radiant');
+
+  // Alt+flechas: ajuste fino del ancla seleccionada (la última tocada).
+  useEffect(() => {
+    if (!editMode || !onAnchors) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      const next = nudgeAnchor(anchors, selectedAnchor, e.key, e.shiftKey);
+      if (!next) return;
+      e.preventDefault();
+      onAnchors(next);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editMode, onAnchors, anchors, selectedAnchor]);
+
   if (editMode) {
+    const moveAnchor = (faction: AnchorFaction, e: ReactPointerEvent) => {
+      const rect = squareRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || !onAnchors) return;
+      onAnchors(clampAnchors({
+        ...anchors,
+        [faction]: {
+          x: (e.clientX - rect.left) / rect.width,
+          y: (e.clientY - rect.top) / rect.height,
+        },
+      }));
+    };
+    const anchorRing = (faction: AnchorFaction) => (
+      <button
+        type="button"
+        data-no-drag
+        className={`mm-anchor ${faction}${selectedAnchor === faction ? ' selected' : ''}`}
+        style={{
+          left: `${anchors[faction].x * 100}%`,
+          top: `${anchors[faction].y * 100}%`,
+        }}
+        title={faction === 'radiant'
+          ? 'Arrastra ●R sobre el Ancient Radiant'
+          : 'Arrastra ●D sobre el Ancient Dire'}
+        aria-label={faction === 'radiant'
+          ? 'Ancla Radiant: arrastrar sobre el Ancient Radiant'
+          : 'Ancla Dire: arrastrar sobre el Ancient Dire'}
+        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          setSelectedAnchor(faction);
+          draggingAnchor.current = faction;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          moveAnchor(faction, e);
+        }}
+        onPointerMove={(e) => {
+          if (draggingAnchor.current === faction) moveAnchor(faction, e);
+        }}
+        onPointerUp={() => { draggingAnchor.current = null; }}
+        onPointerCancel={() => { draggingAnchor.current = null; }}
+      >
+        {faction === 'radiant' ? 'R' : 'D'}
+      </button>
+    );
     return (
-      <div className={`mm-square calibrating${mock ? ' mock' : ''}`}>
+      <div ref={squareRef} className={`mm-square calibrating${mock ? ' mock' : ''}`}>
         {mock && (
           <MapSvg vision={vision} destination={destination} origin={origin}
             spots={[]} selectedSpot={vision.spot} placedWards={{}} clock={0}
             className="mm-mock-bg" />
         )}
-        <CalibrationGhosts opacity={opacity} />
+        <CalibrationGhosts opacity={opacity} anchors={anchors} />
+        {anchorRing('radiant')}
+        {anchorRing('dire')}
         <DragGrip small />
       </div>
     );
   }
-  const labelLeft = Math.min(80, Math.max(20, destination.point.x));
-  const labelTop = Math.min(88, Math.max(12, destination.point.y));
+
+  // Modo normal: destino, ward, alternativa y guía pasan por la misma
+  // transformación de anclas que los fantasmas de calibración.
+  const t = (pt: { x: number; y: number }) => transformPoint(pt, anchors);
+  const destPoint = t(destination.point);
+  const spotPoint = t(vision.spot.point);
+  const altPoint = t(vision.alternative.point);
+  const visionOnMap: VisionRecommendation = {
+    ...vision,
+    point: spotPoint,
+    alternativePoint: altPoint,
+    spot: { ...vision.spot, point: spotPoint },
+    alternative: { ...vision.alternative, point: altPoint },
+  };
+  const labelLeft = Math.min(80, Math.max(20, destPoint.x));
+  const labelTop = Math.min(88, Math.max(12, destPoint.y));
   return (
     <div className={`mm-square${mock ? ' mock' : ''}`} style={{ opacity }}>
       {mock && (
@@ -271,8 +346,10 @@ function MinimapMarkers(props: {
           spots={[]} selectedSpot={vision.spot} placedWards={{}} clock={0}
           className="mm-mock-bg" />
       )}
-      <MapSvg vision={vision} destination={destination} origin={origin}
-        spots={[vision.spot, vision.alternative]} selectedSpot={vision.spot}
+      <MapSvg vision={visionOnMap} destination={{ ...destination, point: destPoint }}
+        origin={t(origin)}
+        spots={[visionOnMap.spot, visionOnMap.alternative]}
+        selectedSpot={visionOnMap.spot}
         placedWards={{}} clock={0} markersOnly className="mm-markers" />
       <div className="mm-label" style={{ left: `${labelLeft}%`, top: `${labelTop}%` }}>
         {destination.icon} {destination.label}
@@ -281,8 +358,8 @@ function MinimapMarkers(props: {
       </div>
       <div className="mm-ward-label"
         style={{
-          left: `${Math.min(82, Math.max(18, vision.spot.point.x))}%`,
-          top: `${Math.min(92, Math.max(8, vision.spot.point.y))}%`,
+          left: `${Math.min(82, Math.max(18, spotPoint.x))}%`,
+          top: `${Math.min(92, Math.max(8, spotPoint.y))}%`,
         }}>
         ⭐ ward
       </div>
@@ -305,7 +382,8 @@ function MinimapToolbar(props: {
   const resize = (direction: 1 | -1) =>
     onSettings(minimapSizePatch(settings, settings.size + direction * MINIMAP_SIZE_STEP));
   return (
-    <div className="mm-toolbar" role="toolbar" aria-label="Calibración del minimapa">
+    <div className="mm-toolbar" role="toolbar" aria-label="Calibración del minimapa"
+      title="Arrastra ●R y ●D sobre los Ancients">
       <span className="mm-tool-group" title="Tamaño (o rueda del ratón sobre el cuadrado, o teclas +/−)">
         <span className="mm-tool-icon" aria-hidden="true">⤢</span>
         <button type="button" aria-label="Minimapa más pequeño" onClick={() => resize(-1)}>−</button>
@@ -326,6 +404,9 @@ function MinimapToolbar(props: {
       </button>
       <button type="button" title="Volver abajo-izquierda" aria-label="Volver abajo-izquierda"
         onClick={() => onSettings({ freePos: null })}>↙</button>
+      <button type="button" title="Restablecer anclas ●R/●D (arrástralas sobre los Ancients)"
+        aria-label="Restablecer anclas"
+        onClick={() => onSettings(minimapResetAnchorsPatch())}>⌖</button>
       {onDone && (
         <button type="button" className="primary mm-done" title="Listo (Enter o Esc)"
           onClick={onDone}>✅ Listo</button>
@@ -756,8 +837,9 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [overlayOnly, ovEdit]);
 
-  // Calibración con teclado: flechas 1px (Shift = 10px) para alinear
-  // las torres fantasma, +/− tamaño con ancla inferior-izquierda,
+  // Calibración con teclado: flechas 1px (Shift = 10px) mueven la
+  // ventana, Alt+flechas ajustan el ancla seleccionada (en
+  // MinimapMarkers), +/− tamaño con ancla inferior-izquierda,
   // Enter/Esc termina y vuelve a click-through.
   useEffect(() => {
     if (!minimapOnly || !mmEdit) return;
@@ -770,6 +852,7 @@ export default function App() {
         setMmEditAll(false);
         return;
       }
+      if (e.altKey) return; // Alt+flechas: ancla seleccionada
       if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') {
         e.preventDefault();
         const direction = e.key === '+' || e.key === '=' ? 1 : -1;
@@ -909,7 +992,9 @@ export default function App() {
             height: mmSettings.size,
           }}>
           <MinimapMarkers vision={vision} destination={destination} origin={origin}
-            opacity={mmSettings.opacity} editMode={mmEdit} />
+            opacity={mmSettings.opacity} anchors={mmSettings.anchors}
+            onAnchors={(anchors) => updateMmSettings({ anchors })}
+            editMode={mmEdit} />
         </div>
       </div>
     );
@@ -1244,18 +1329,22 @@ export default function App() {
             —destino de la voz con cuenta atrás, ⭐ ward recomendado, ○ alternativa
             y guía punteada— sin tapar el minimapa del juego. Calíbralo una vez
             con <strong>🗺️ Calibrar minimapa</strong> o <strong>{MINIMAP_HOTKEY_LABEL}</strong>:
-            el cuadrado queda transparente y ves tu minimapa en tiempo real;
-            alinea las torres fantasma T1/T2/T3 con las reales arrastrando
-            desde el ✋ central o cualquier fondo, con la rueda del ratón o
-            +/− para el tamaño (esquina inferior-izquierda fija), flechas
-            para el ajuste fino de 1px y Enter/Esc para terminar. Los
-            controles van en una barra fuera del cuadrado. En modo normal
-            es click-through.
+            el cuadrado queda transparente y ves tu minimapa en tiempo real.
+            <strong> Arrastra ●R y ●D sobre los Ancients</strong> (verde =
+            Radiant, roja = Dire): al alinear los dos Ancients, todo el mapa
+            —destino, ward y guía— se escala y se coloca solo. Arrastrar el
+            fondo mueve el cuadrado, la rueda del ratón o +/− cambian el
+            tamaño, las flechas ajustan la ventana de a 1px, Alt+flechas el
+            ancla tocada y Enter/Esc termina. Los controles van en una barra
+            fuera del cuadrado (⌖ restablece las anclas). En modo normal es
+            click-through.
           </p>
           <div className="mm-mock-wrap" style={{ width: mmSettings.size, height: mmSettings.size }}
             onWheel={mmEdit ? minimapWheelResize : undefined}>
             <MinimapMarkers vision={vision} destination={destination} origin={origin}
-              opacity={mmSettings.opacity} editMode={mmEdit} mock />
+              opacity={mmSettings.opacity} anchors={mmSettings.anchors}
+              onAnchors={(anchors) => updateMmSettings({ anchors })}
+              editMode={mmEdit} mock />
           </div>
           <MinimapToolbar settings={mmSettings} onSettings={updateMmSettings} />
           <p className="muted">Riesgo estimado: {risk.reason}. Es una estimación, no información oculta.</p>

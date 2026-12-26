@@ -1,9 +1,14 @@
 // Referencias fantasma para calibrar el minimapa superpuesto: líneas,
-// río, torres T1/T2/T3 (y T4) de ambas facciones, bases y pits de
-// Roshan. Coordenadas 0-100 propias, mismo sistema que vision.ts
+// río, torres de ambas facciones, Ancients y pits de Roshan.
+// Coordenadas canónicas 0-100 propias, mismo sistema que vision.ts
 // (origen arriba-izquierda; Radiant abajo-izquierda, Dire arriba-
-// derecha). En calibración se dibujan tenues sobre fondo transparente
-// para alinearlas con las torres reales del minimapa de Dota.
+// derecha). En calibración se dibujan tenues y SIN etiquetas de texto
+// (los números de torre eran ruido visual) sobre fondo transparente.
+//
+// La geometría es simétrica por construcción: Dire es la rotación de
+// 180° de Radiant (x,y) -> (100-x, 100-y), con top<->bot. Así, la
+// transformación de similitud definida por las dos anclas (los
+// Ancients) alinea todo el mapa de forma consistente.
 import type { MapPoint } from './vision';
 
 export type TowerTier = 1 | 2 | 3 | 4;
@@ -15,48 +20,59 @@ export interface CalibrationTower {
   point: MapPoint;
 }
 
-const tower = (
-  faction: CalibrationTower['faction'],
-  lane: CalibrationTower['lane'],
-  tier: TowerTier,
-  x: number,
-  y: number,
-): CalibrationTower => ({ faction, lane, tier, point: { x, y } });
+/** Ancients canónicos: definen las anclas por defecto de calibración. */
+export const CANONICAL_ANCIENTS: Record<'radiant' | 'dire', MapPoint> = {
+  radiant: { x: 10, y: 90 },
+  dire: { x: 90, y: 10 },
+};
+
+/** Rotación de 180° alrededor del centro del mapa. */
+export const rotate180 = (pt: MapPoint): MapPoint => ({
+  x: 100 - pt.x,
+  y: 100 - pt.y,
+});
 
 // Radiant: offlane top (borde izquierdo), safe bot (borde inferior).
-// Dire es la rotación 180°: safe top (borde superior), offlane bot
-// (borde derecho). T1 es la más lejana de su base, T3 la más cercana.
+// T1 es la más lejana de su base, T3 la más cercana; T4 junto al Ancient.
+const RADIANT_TOWERS: Array<{
+  lane: CalibrationTower['lane'];
+  tier: TowerTier;
+  point: MapPoint;
+}> = [
+  { lane: 'top', tier: 1, point: { x: 11, y: 28 } },
+  { lane: 'top', tier: 2, point: { x: 11, y: 45 } },
+  { lane: 'top', tier: 3, point: { x: 12, y: 62 } },
+  { lane: 'mid', tier: 1, point: { x: 38, y: 62 } },
+  { lane: 'mid', tier: 2, point: { x: 29, y: 71 } },
+  { lane: 'mid', tier: 3, point: { x: 20, y: 80 } },
+  { lane: 'bot', tier: 1, point: { x: 72, y: 89 } },
+  { lane: 'bot', tier: 2, point: { x: 52, y: 89 } },
+  { lane: 'bot', tier: 3, point: { x: 32, y: 89 } },
+  { lane: 'base', tier: 4, point: { x: 15, y: 86 } },
+  { lane: 'base', tier: 4, point: { x: 19, y: 82 } },
+];
+
+const mirrorLane = (
+  lane: CalibrationTower['lane'],
+): CalibrationTower['lane'] =>
+  lane === 'top' ? 'bot' : lane === 'bot' ? 'top' : lane;
+
 export const CALIBRATION_TOWERS: CalibrationTower[] = [
-  tower('radiant', 'top', 1, 10, 30),
-  tower('radiant', 'top', 2, 10, 47),
-  tower('radiant', 'top', 3, 10, 63),
-  tower('radiant', 'mid', 1, 37, 63),
-  tower('radiant', 'mid', 2, 29, 71),
-  tower('radiant', 'mid', 3, 21, 79),
-  tower('radiant', 'bot', 1, 70, 90),
-  tower('radiant', 'bot', 2, 50, 90),
-  tower('radiant', 'bot', 3, 30, 90),
-  tower('radiant', 'base', 4, 15, 85),
-  tower('radiant', 'base', 4, 19, 81),
-  tower('dire', 'top', 1, 30, 10),
-  tower('dire', 'top', 2, 50, 10),
-  tower('dire', 'top', 3, 70, 10),
-  tower('dire', 'mid', 1, 63, 37),
-  tower('dire', 'mid', 2, 71, 29),
-  tower('dire', 'mid', 3, 79, 21),
-  tower('dire', 'bot', 1, 90, 70),
-  tower('dire', 'bot', 2, 90, 50),
-  tower('dire', 'bot', 3, 90, 30),
-  tower('dire', 'base', 4, 85, 15),
-  tower('dire', 'base', 4, 81, 19),
+  ...RADIANT_TOWERS.map((t) => ({ faction: 'radiant' as const, ...t })),
+  ...RADIANT_TOWERS.map((t) => ({
+    faction: 'dire' as const,
+    lane: mirrorLane(t.lane),
+    tier: t.tier,
+    point: rotate180(t.point),
+  })),
 ];
 
 export const CALIBRATION_BASES: Array<{
   faction: 'radiant' | 'dire';
   point: MapPoint;
 }> = [
-  { faction: 'radiant', point: { x: 10, y: 90 } },
-  { faction: 'dire', point: { x: 90, y: 10 } },
+  { faction: 'radiant', point: CANONICAL_ANCIENTS.radiant },
+  { faction: 'dire', point: CANONICAL_ANCIENTS.dire },
 ];
 
 /** Pits de Roshan (mismos puntos que el destino de la voz). */
@@ -65,9 +81,18 @@ export const CALIBRATION_ROSHAN_PITS: MapPoint[] = [
   { x: 73, y: 69 },
 ];
 
-/** Líneas como polilíneas fantasma (top, bot y mid diagonal). */
+/**
+ * Líneas como polilíneas fantasma (top, bot y mid diagonal), pegadas a
+ * las filas de torres y Ancient a Ancient: rotación 180° una de otra.
+ */
 export const CALIBRATION_LANES: MapPoint[][] = [
-  [{ x: 10, y: 90 }, { x: 10, y: 10 }, { x: 90, y: 10 }],
-  [{ x: 10, y: 90 }, { x: 90, y: 90 }, { x: 90, y: 10 }],
+  [{ x: 10, y: 90 }, { x: 11, y: 11 }, { x: 90, y: 11 }],
+  [{ x: 10, y: 89 }, { x: 89, y: 89 }, { x: 90, y: 10 }],
   [{ x: 10, y: 90 }, { x: 90, y: 10 }],
+];
+
+/** Río diagonal como polígono fantasma (simétrico bajo rotación 180°). */
+export const CALIBRATION_RIVER: MapPoint[] = [
+  { x: 0, y: 66 }, { x: 66, y: 0 }, { x: 100, y: 0 },
+  { x: 34, y: 100 }, { x: 0, y: 100 },
 ];

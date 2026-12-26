@@ -2,6 +2,11 @@
 // de Dota), compartidos entre ventanas vía localStorage. Lógica pura.
 import type { Rect } from './overlaySettings';
 import { clampGripReachable } from './drag';
+import {
+  DEFAULT_ANCHORS, clampAnchors, type MinimapAnchors,
+} from './domain/anchorTransform';
+
+export type { MinimapAnchors };
 
 export interface MinimapSettings {
   /** Lado del cuadrado de marcadores en px lógicos: 180…420. */
@@ -16,6 +21,12 @@ export interface MinimapSettings {
    * y el cuadrado queda exactamente donde estaba.
    */
   freePos: { x: number; y: number } | null;
+  /**
+   * Anclas de calibración como fracciones del cuadrado (0-1): ●R sobre
+   * el Ancient Radiant real y ●D sobre el Dire. Definen la
+   * transformación que alinea todos los marcadores con el minimapa.
+   */
+  anchors: MinimapAnchors;
 }
 
 export const DEFAULT_MINIMAP_SETTINGS: MinimapSettings = {
@@ -23,6 +34,7 @@ export const DEFAULT_MINIMAP_SETTINGS: MinimapSettings = {
   opacity: 0.95,
   visible: true,
   freePos: null,
+  anchors: DEFAULT_ANCHORS,
 };
 
 export const MINIMAP_SIZE_MIN = 180;
@@ -67,6 +79,7 @@ export function clampMinimapSettings(
     opacity: clamp(typeof s.opacity === 'number' ? s.opacity : 0.95, 0.35, 1),
     visible: typeof s.visible === 'boolean' ? s.visible : true,
     freePos,
+    anchors: clampAnchors(s.anchors),
   };
 }
 
@@ -116,7 +129,7 @@ export function saveMinimapEdit(edit: boolean): void {
  * marcadores. En calibración la ventana crece SOLO para la barra de
  * controles, que va fuera del cuadrado (arriba; abajo si el cuadrado
  * está pegado al borde superior): el cuadrado transparente deja ver el
- * minimapa de Dota y alinear las torres fantasma en tiempo real.
+ * minimapa de Dota y alinear las anclas ●R/●D sobre los Ancients en tiempo real.
  */
 export function minimapWindowSize(
   settings: MinimapSettings,
@@ -280,4 +293,14 @@ export function minimapOpacityPatch(
     (clean.opacity + direction * MINIMAP_OPACITY_STEP) * 100,
   ) / 100;
   return { opacity: clampMinimapSettings({ ...clean, opacity }).opacity };
+}
+
+/** Patch para restablecer las anclas a los Ancients canónicos. */
+export function minimapResetAnchorsPatch(): Partial<MinimapSettings> {
+  return {
+    anchors: {
+      radiant: { ...DEFAULT_ANCHORS.radiant },
+      dire: { ...DEFAULT_ANCHORS.dire },
+    },
+  };
 }
